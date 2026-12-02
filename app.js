@@ -153,7 +153,7 @@ const Listen = {
       else if (kind === 'claude') { try { Promise.resolve(self.claude.stop()).catch(() => {}); } catch (e) {} }
       finish('aborted', !!o.quietAbort);
     };
-    const bump = () => { clearTimeout(timer); timer = setTimeout(() => { if (text()) (o.long ? stop() : stopNow()); }, o.long ? 2600 : (o.wait || 1100)); };
+    const bump = () => { clearTimeout(timer); timer = setTimeout(() => { if (text()) stop(); }, o.long ? 2600 : (o.wait || 1100)); };
     const ses = {
       kind, live: false, stop, stopNow, abort, finish,
       partial(t){ if (over) return; if (t) voice = true; partial = t; o.onLive(text()); if (!over) bump(); },
@@ -182,7 +182,7 @@ const Listen = {
           partial = inter; o.onLive(text()); if (over) return; bump();
           if (!o.long && finals.length) stopNow();
         };
-        rec.onspeechstart = () => { voice = true; };
+        rec.onspeechstart = rec.onsoundstart = () => { voice = true; };
         rec.onerror = e => {
           err = e.error;
           if (['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported'].includes(err)) { self.engine = self.claude ? 'claude' : 'none'; err = 'blocked'; }
@@ -481,11 +481,11 @@ function handleHeard(res){
   }
   if (!res.text && !res.cands.length) {
     P.tries++; P.phase = 'ask';
-    if (res.voice && K() === 'letter' && !sayLettre()) { prof().set.say = 'lettre'; Store.save(); }   /* ce navigateur a besoin de « la lettre… » */
+    if (K() === 'letter' && !sayLettre()) { prof().set.say = 'lettre'; Store.save(); }   /* ce navigateur a besoin de « la lettre… » */
     renderCtrl();
     setHeard(res.err === 'network' ? 'Pas de connexion pour écouter. Réessaie dans un instant.'
       : res.err === 'dismissed' ? 'Il faut autoriser le micro pour que je t’écoute.'
-      : res.voice ? `Je t’ai entendu, mais je n’ai pas compris. ${HINT[K()]}`
+      : res.voice || K() === 'letter' ? `Je n’ai pas bien compris. ${HINT[K()]}`
       : 'Je n’ai rien entendu… Appuie sur le micro et lis bien fort !'); return;
   }
   P.heardText = String(res.text || res.cands[0] || '').slice(0, 50);
