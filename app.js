@@ -140,17 +140,23 @@ const Listen = {
       else if (kind === 'claude') { Promise.resolve().then(() => self.claude.stop()).catch(() => {}).then(() => setTimeout(() => finish(null), 1200)); }
       setTimeout(() => finish(null), 2600);
     };
+    const stopNow = () => {   /* réponse courte : on juge tout de suite avec ce qui a été entendu */
+      if (over) return; clearTimeout(timer);
+      if (rec) { try { rec.abort(); } catch (e) {} }
+      else if (kind === 'claude') { try { Promise.resolve(self.claude.stop()).catch(() => {}); } catch (e) {} }
+      finish(null);
+    };
     const abort = () => {
       if (over) return;
       if (rec) { try { rec.abort(); } catch (e) {} }
       else if (kind === 'claude') { try { Promise.resolve(self.claude.stop()).catch(() => {}); } catch (e) {} }
       finish('aborted', !!o.quietAbort);
     };
-    const bump = () => { clearTimeout(timer); timer = setTimeout(() => { if (text()) stop(); }, o.long ? 2600 : 1600); };
+    const bump = () => { clearTimeout(timer); timer = setTimeout(() => { if (text()) (o.long ? stop() : stopNow()); }, o.long ? 2600 : (o.wait || 1100)); };
     const ses = {
-      kind, live: false, stop, abort, finish,
-      partial(t){ if (over) return; if (t) voice = true; partial = t; o.onLive(text()); bump(); },
-      final(t){ if (over) return; if (t) { finals.push(t); alts.push(t); } partial = ''; o.onLive(text()); bump(); if (!o.long) stop(); }
+      kind, live: false, stop, stopNow, abort, finish,
+      partial(t){ if (over) return; if (t) voice = true; partial = t; o.onLive(text()); if (!over) bump(); },
+      final(t){ if (over) return; if (t) { finals.push(t); alts.push(t); } partial = ''; o.onLive(text()); if (over) return; bump(); if (!o.long) stopNow(); }
     };
     this.ses = ses;
     maxT = setTimeout(stop, o.long ? 30000 : 7000);
@@ -172,8 +178,8 @@ const Listen = {
             if (r.isFinal) { finals.push(r[0].transcript); for (let k = 0; k < r.length; k++) alts.push(r[k].transcript); }
             else inter += r[0].transcript;
           }
-          partial = inter; o.onLive(text()); bump();
-          if (!o.long && finals.length) stop();
+          partial = inter; o.onLive(text()); if (over) return; bump();
+          if (!o.long && finals.length) stopNow();
         };
         rec.onspeechstart = () => { voice = true; };
         rec.onerror = e => {
@@ -186,6 +192,7 @@ const Listen = {
     } else finish('none');
   },
   stop(){ if (this.ses) this.ses.stop(); },
+  stopNow(){ if (this.ses) this.ses.stopNow(); },
   abort(){ if (this.ses) this.ses.abort(); }
 };
 const micMode = () => { const p = prof(); return !!p && p.set.mode !== 'parent' && Listen.ok(); };
@@ -395,12 +402,12 @@ function onMic(){
   const st = P.stage, it = P.cur, long = K() === 'sent';
   P.phase = 'listen'; renderCtrl(); setHeard(''); if (long) paintHits([]);
   Listen.start({
-    long,
+    long, wait: K() === 'letter' && sayLettre() ? 1500 : 1100,
     onLive: txt => {
       if (P.cur !== it || P.phase !== 'listen') return;
       setHeard(txt ? `« ${txt} »` : '');
       if (long) { const hits = C.matchSentence(it, txt); paintHits(hits); if (hits.every(Boolean)) Listen.stop(); }
-      else if (txt && C.matchItem(it, [txt])) Listen.stop();
+      else if (txt && C.matchItem(it, [txt])) Listen.stopNow();
     },
     onDone: res => { if (P.cur === it) handleHeard(res); }
   });

@@ -93,8 +93,8 @@ function phonSpan(s){ return clean(s).split(' ').filter(Boolean).map(phonWord).j
 var LETTERS = {a:'a',b:'bé',c:'cé',d:'dé',e:'eu',f:'effe',g:'gé',h:'ache',i:'i',j:'ji',k:'ka',l:'elle',m:'emme',n:'enne',o:'o',p:'pé',q:'ku',r:'erre',s:'esse',t:'té',u:'u',v:'vé',w:'double vé',x:'ixe',y:'i grec',z:'zède'};
 var LETTER_ALTS = {
   a:['ah','ha','as','à'], b:['bee','bay','be','bébé'], c:['say','see','cest','ces','ses','sait','c est'], d:['day','dee','des','de'],
-  e:['euh','eu','heu','u','hue','laitue','la laitue'],   /* Chrome confond souvent « eu » et « u » */ f:['ef','eff','effe'], g:['jai','j ai','geai','jay','gay','jet'], h:['hache','ash','ache','hash'],
-  i:['y','hi','ee','ie','hie','laiterie','la laiterie'], j:['ji','gi','jee','gee','jy','j y'], k:['ka','ca','cas','kah','kha'], l:['el','elle','aile','elles','hell'],
+  e:['euh','eu','heu','u','hue','laitue','la laitue'],   /* Chrome confond souvent « eu » et « u » */ f:['ef','eff','effe','oeuf','oeufs'], g:['jai','j ai','geai','jay','gay','jet'], h:['hache','ash','ache','hash'],
+  i:['y','hi','ee','ie','hie','il','ils','laiterie','la laiterie'], j:['ji','gi','jee','gee','jy','j y'], k:['ka','ca','cas','kah','kha'], l:['el','elle','aile','elles','hell'],
   m:['em','emme','aime','haime','aim'], n:['en','enne','haine','aine'], o:['oh','eau','au','haut','os','ho'], p:['pay','pee','paix','pet','pe'],
   q:['cu','ku','cul','kyu'], r:['air','aire','erre','er','ere','hair'], s:['es','ess','esse'], t:['tay','tee','the','tes'],
   u:['hue','hu','eu','euh','heu','e'],   /* et réciproquement : Chrome entend souvent « eu » pour « u » */ v:['vay','vee','vais','ve'], w:['double v','double ve','doublev','double you','double u'], x:['ix','iks','ixe','eeks','ex'],
@@ -181,9 +181,11 @@ function keyOk(it, k){
 function matchItem(it, cands){
   for (var n = 0; n < cands.length; n++) {
     var c = clean(cands[n]); if (!c) continue;
-    var w = c.split(' ');
-    /* réciter l'alphabet ou une longue phrase ne compte pas */
-    if (w.length > 6 || w.filter(function(x){ return x.length === 1; }).length > 2) continue;
+    /* « FF », « uu » : la même lettre répétée en un seul mot compte comme cette lettre */
+    var w = c.split(' ').map(function(x){ return /^([a-z])\1+$/.test(x) ? x[0] : x; });
+    /* réciter l'alphabet ou une longue phrase ne compte pas ; répéter la même lettre, si */
+    var singles = {}; w.forEach(function(x){ if (x.length === 1) singles[x] = 1; });
+    if (w.length > 6 || Object.keys(singles).length > 2) continue;
     for (var i = 0; i < w.length; i++) for (var L = 1; L <= 3 && i + L <= w.length; L++) {
       var span = w.slice(i, i + L);
       if (it.alts.has(plain(span.join(' ')))) return true;
