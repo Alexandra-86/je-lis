@@ -36,7 +36,7 @@ function sanitizeProfile(p){
   const name = String(p.name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20); if (!name) return null;
   const items = {};
   if (p.items && typeof p.items === 'object') Object.keys(p.items).slice(0, 2000).forEach(k => {
-    const r = p.items[k]; if (typeof k === 'string' && k.length < 160 && r && typeof r === 'object') items[k] = {ok: int(r.ok, 1e5), ko: int(r.ko, 1e5), last: r.last === 1 ? 1 : 0};
+    const r = p.items[k]; if (typeof k === 'string' && k.length < 160 && r && typeof r === 'object') items[k] = {ok: int(r.ok, 1e5), ko: int(r.ko, 1e5), last: r.last === 1 ? 1 : 0}; if (typeof r.h === 'string' && r.h) items[k].h = r.h.replace(/[\u0000-\u001f]/g, '').slice(0, 50);
   });
   const done = {}; STAGE_IDS.forEach(id => { if (p.done && p.done[id] === true) done[id] = true; });
   const set = p.set && typeof p.set === 'object' ? p.set : {};
@@ -311,7 +311,7 @@ function buildQueue(){
 function requeue(id){ const i = P.queue.indexOf(id); if (i >= 0) P.queue.splice(i, 1); P.queue.splice(Math.min(2, P.queue.length), 0, id); }
 function record(it, good){
   const r = prof().items[it.id] || (prof().items[it.id] = {ok: 0, ko: 0, last: 0});
-  if (good) { r.ok++; r.last = 1; } else { r.ko++; r.last = 0; }
+  if (good) { r.ok++; r.last = 1; } else { r.ko++; r.last = 0; if (P.heardText) r.h = P.heardText; else delete r.h; }
 }
 async function nextItem(){
   if (P.busy || !P.stage) return; P.busy = true;
@@ -328,7 +328,7 @@ async function nextItem(){
   let id = P.queue.shift();
   if (id === P.lastId && P.queue.length) { P.queue.splice(1, 0, id); id = P.queue.shift(); }
   P.cur = INFO.get(id).it; P.lastId = id;
-  P.phase = 'ask'; P.readOk = false; P.miss = null; P.ans = null; P.tries = 0; P.manual = false;
+  P.phase = 'ask'; P.readOk = false; P.miss = null; P.ans = null; P.tries = 0; P.manual = false; P.heardText = '';
   P.form = p.set.forms === 'one' ? pick(['up', 'low', 'cur']) : 'all';
   P.busy = false;
   renderPlay();
@@ -423,7 +423,8 @@ function handleHeard(res){
       : res.voice ? `Je t’ai entendu, mais je n’ai pas compris. ${HINT[K()]}`
       : 'Je n’ai rien entendu… Appuie sur le micro et lis bien fort !'); return;
   }
-  setHeard(`J’ai entendu : « ${res.text || res.cands[0]} »`);
+  P.heardText = String(res.text || res.cands[0] || '').slice(0, 50);
+  setHeard(`J’ai entendu : « ${P.heardText} »`);
   if (K() === 'sent') {
     const hits = C.matchSentence(it, res.text); paintHits(hits);
     hits.filter(Boolean).length >= C.needHits(hits.length) ? good() : bad();
@@ -605,7 +606,7 @@ function resultsHTML(p){
     const order = w.concat(seen.filter(it => !weak(it, p)));
     return `<details ${w.length ? 'open' : ''}><summary>Étape ${i + 1} · ${esc(st.title)}${w.length ? ` · <span class="bad-n">${w.length} à revoir</span>` : ''}</summary><div class="chips">${order.map(it => {
       const r = p.items[it.id], cls = weak(it, p) ? 'bad' : mastered(it) ? 'good' : '';
-      return `<span class="chip ${cls}"><b>${esc(itemLabel(it))}</b> ${int(r.ok)} juste${r.ok > 1 ? 's' : ''} · ${int(r.ko)} erreur${r.ko > 1 ? 's' : ''}</span>`; }).join('')}</div></details>`;
+      return `<span class="chip ${cls}"><b>${esc(itemLabel(it))}</b> ${int(r.ok)} juste${r.ok > 1 ? 's' : ''} · ${int(r.ko)} erreur${r.ko > 1 ? 's' : ''}${cls === 'bad' && r.h ? ` · entendu « ${esc(r.h)} »` : ''}</span>`; }).join('')}</div></details>`;
   }).join('');
   return `<div><h3>Résultats</h3><p class="note" style="margin-top:0">${ok} réponse${ok > 1 ? 's' : ''} juste${ok > 1 ? 's' : ''} · ${ko} erreur${ko > 1 ? 's' : ''} · <b>${rev}</b> élément${rev > 1 ? 's' : ''} à retravailler</p>
     ${rev ? `<button class="btn sun" id="pp-rev" style="margin:10px 0 4px">Lancer la révision des erreurs (${rev})</button>` : ''}
@@ -691,7 +692,7 @@ $('#ctrl').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'b-mic') onMic();
   else if (b.id === 'b-yes' && P.phase === 'ask') { P.phase = 'listen'; good(); }
-  else if (b.id === 'b-no' && P.phase === 'ask') { P.phase = 'listen'; bad(); }
+  else if (b.id === 'b-no' && P.phase === 'ask') { P.phase = 'listen'; P.heardText = ''; bad(); }
   else if (b.id === 'b-hear') sayCorrect();
   else if (b.id === 'b-fix') fixMiss();
   else if (b.id === 'b-manual') { P.manual = true; renderCtrl(); }

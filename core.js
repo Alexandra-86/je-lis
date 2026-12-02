@@ -97,7 +97,7 @@ var LETTER_ALTS = {
   i:['y','hi','ee','ie','hie','laiterie','la laiterie'], j:['ji','gi','jee','gee','jy','j y'], k:['ka','ca','cas','kah','kha'], l:['el','elle','aile','elles','hell'],
   m:['em','emme','aime','haime','aim'], n:['en','enne','haine','aine'], o:['oh','eau','au','haut','os','ho'], p:['pay','pee','paix','pet','pe'],
   q:['cu','ku','cul','kyu'], r:['air','aire','erre','er','ere','hair'], s:['es','ess','esse'], t:['tay','tee','the','tes'],
-  u:['hue','hu'], v:['vay','vee','vais','ve'], w:['double v','double ve','doublev','double you','double u'], x:['ix','iks','ixe','eeks','ex'],
+  u:['hue','hu','eu','euh','heu','e'],   /* et réciproquement : Chrome entend souvent « eu » pour « u » */ v:['vay','vee','vais','ve'], w:['double v','double ve','doublev','double you','double u'], x:['ix','iks','ixe','eeks','ex'],
   y:['i grec','y grec','igrec','ygrec','why','grec','grecque','i grecque','y grecque','igrecque','laiterie grecque'], z:['zed','zede','zedd','zet','zeta']
 };
 var SAY = {le:'le',me:'me',re:'reu',se:'se',fe:'feu',ve:'veu',pe:'peu',te:'te',de:'de',be:'beu',ne:'ne',ru:'rue',mu:'mue',ri:'riz',vi:'vie',li:'lit',di:'dit',ni:'nid'};
