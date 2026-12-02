@@ -94,7 +94,7 @@ var LETTERS = {a:'a',b:'bé',c:'cé',d:'dé',e:'eu',f:'effe',g:'gé',h:'ache',i:
 var LETTER_ALTS = {
   a:['ah','ha','as','à'], b:['bee','bay','be','bébé'], c:['say','see','cest','ces','ses','sait','c est'], d:['day','dee','des','de'],
   e:['euh','eu','heu'], f:['ef','eff','effe'], g:['jai','j ai','geai','jay','gay','jet'], h:['hache','ash','ache','hash'],
-  i:['y','hi','ee','ie','hie'], j:['ji','gi','jee','gee','jy','j y'], k:['ka','ca','cas','kah','kha'], l:['el','elle','aile','elles','hell'],
+  i:['y','hi','ee','ie','hie','laiterie','la laiterie'], j:['ji','gi','jee','gee','jy','j y'], k:['ka','ca','cas','kah','kha'], l:['el','elle','aile','elles','hell'],
   m:['em','emme','aime','haime','aim'], n:['en','enne','haine','aine'], o:['oh','eau','au','haut','os','ho'], p:['pay','pee','paix','pet','pe'],
   q:['cu','ku','cul','kyu'], r:['air','aire','erre','er','ere','hair'], s:['es','ess','esse'], t:['tay','tee','the','tes'],
   u:['hue','hu'], v:['vay','vee','vais','ve'], w:['double v','double ve','doublev','double you','double u'], x:['ix','iks','ixe','eeks','ex'],
@@ -171,16 +171,24 @@ var STAGES = [
 
 /* ---------- Correspondance ---------- */
 function expand(words){ return words.map(function(x){ return /^[a-z]$/.test(x) ? LETTERS[x] : x; }).join(' '); }
+/* « mimi », « loulou », « B B » : la syllabe ou la lettre dite deux fois compte aussi */
+function keyOk(it, k){
+  if (!k) return false;
+  if (it.keys.has(k)) return true;
+  var h = k.length / 2;
+  return k.length % 2 === 0 && k.slice(0, h) === k.slice(h) && it.keys.has(k.slice(0, h));
+}
 function matchItem(it, cands){
   for (var n = 0; n < cands.length; n++) {
     var c = clean(cands[n]); if (!c) continue;
     var w = c.split(' ');
-    if (w.length > 4) continue;   /* réciter tout l'alphabet ne compte pas */
+    /* réciter l'alphabet ou une longue phrase ne compte pas */
+    if (w.length > 6 || w.filter(function(x){ return x.length === 1; }).length > 2) continue;
     for (var i = 0; i < w.length; i++) for (var L = 1; L <= 3 && i + L <= w.length; L++) {
       var span = w.slice(i, i + L);
       if (it.alts.has(plain(span.join(' ')))) return true;
-      if (it.keys.has(span.map(phonWord).join(''))) return true;
-      if (it.keys.has(phonSpan(expand(span)))) return true;
+      if (keyOk(it, span.map(phonWord).join(''))) return true;
+      if (keyOk(it, phonSpan(expand(span)))) return true;
     }
   }
   return false;

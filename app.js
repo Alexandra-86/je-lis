@@ -8,7 +8,8 @@ const ico = (id, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-h
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const PRAISE = ['Bravo !', 'Super !', 'Génial !', 'Bien joué !', 'Excellent !', 'Trop fort !'];
-const PROMPT = {letter:'Appuie, puis dis le nom de la lettre', syl:'Appuie, puis lis la syllabe', sent:'Appuie, puis lis la phrase à voix haute'};
+const PROMPT = {letter:'Appuie, puis dis : « la lettre… » et son nom', syl:'Appuie, puis lis la syllabe deux fois', sent:'Appuie, puis lis la phrase à voix haute'};
+const HINT = {letter:'Dis bien fort : « la lettre… » puis son nom.', syl:'Lis la syllabe deux fois, bien fort.', sent:'Lis la phrase un peu plus fort.'};
 const KINDN = {letter:['lettre','lettres'], syl:['syllabe','syllabes'], sent:['phrase','phrases']};
 
 /* ---------- Mémoire locale ---------- */
@@ -123,13 +124,13 @@ const Listen = {
   start(o){
     if (this.ses) this.ses.abort();          /* jamais deux écoutes en même temps */
     const self = this, kind = this.engine;
-    let finals = [], partial = '', alts = [], over = false, stopping = false, timer = null, maxT = null, rec = null;
+    let finals = [], partial = '', alts = [], over = false, stopping = false, timer = null, maxT = null, rec = null, voice = false;
     const text = () => finals.concat(partial).join(' ').replace(/\s+/g, ' ').trim();
     const finish = (err, silent) => {
       if (over) return; over = true; clearTimeout(timer); clearTimeout(maxT); if (self.ses === ses) self.ses = null;
       if (silent) return;
       const cands = alts.slice(); if (partial) cands.push(partial); if (finals.length > 1) cands.push(finals.join(' '));
-      o.onDone({text: text(), cands, err});
+      o.onDone({text: text(), cands, err, voice});
     };
     const stop = () => {
       if (stopping || over) return; stopping = true; clearTimeout(timer);
@@ -146,7 +147,7 @@ const Listen = {
     const bump = () => { clearTimeout(timer); timer = setTimeout(() => { if (text()) stop(); }, o.long ? 2600 : 1600); };
     const ses = {
       kind, live: false, stop, abort, finish,
-      partial(t){ if (over) return; partial = t; o.onLive(text()); bump(); },
+      partial(t){ if (over) return; if (t) voice = true; partial = t; o.onLive(text()); bump(); },
       final(t){ if (over) return; if (t) { finals.push(t); alts.push(t); } partial = ''; o.onLive(text()); bump(); if (!o.long) stop(); }
     };
     this.ses = ses;
@@ -172,6 +173,7 @@ const Listen = {
           partial = inter; o.onLive(text()); bump();
           if (!o.long && finals.length) stop();
         };
+        rec.onspeechstart = () => { voice = true; };
         rec.onerror = e => {
           err = e.error;
           if (['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported'].includes(err)) { self.engine = self.claude ? 'claude' : 'none'; err = 'blocked'; }
@@ -268,7 +270,7 @@ function renderAlbum(){
 }
 
 /* ---------- Partie ---------- */
-const P = {stage: null, queue: [], cur: null, lastId: null, phase: 'ask', form: 'all', readOk: false, miss: null, opts: [], ans: null, busy: false};
+const P = {stage: null, queue: [], cur: null, lastId: null, phase: 'ask', form: 'all', readOk: false, miss: null, opts: [], ans: null, busy: false, tries: 0, manual: false};
 function openStage(id){
   const p = prof(); p.cur = id; Store.save();
   P.stage = null; show('play');
@@ -305,7 +307,7 @@ async function nextItem(){
   let id = P.queue.shift();
   if (id === P.lastId && P.queue.length) { P.queue.splice(1, 0, id); id = P.queue.shift(); }
   P.cur = st.items.find(i => i.id === id); P.lastId = id;
-  P.phase = 'ask'; P.readOk = false; P.miss = null; P.ans = null;
+  P.phase = 'ask'; P.readOk = false; P.miss = null; P.ans = null; P.tries = 0; P.manual = false;
   P.form = p.set.forms === 'one' ? pick(['up', 'low', 'cur']) : 'all';
   P.busy = false;
   renderPlay();
@@ -339,14 +341,14 @@ function setHeard(t){ $('#heard').textContent = t; }
 function paintHits(hits){ $$('#card .w').forEach((el, i) => el.classList.toggle('hit', !!hits[i])); }
 function renderCtrl(){
   const box = $('#ctrl'), st = P.stage; if (!st) return;
-  const ph = P.phase, mic = micMode(), what = KINDN[st.kind][0];
+  const ph = P.phase, mic = micMode() && !P.manual, what = KINDN[st.kind][0];
   let h = '';
   if (ph === 'ask' || ph === 'listen') {
     if (mic) {
       const lab = ph === 'listen' ? (st.kind === 'sent' ? 'Je t’écoute… touche le bouton quand tu as fini' : 'Je t’écoute…') : PROMPT[st.kind];
-      h = `<button class="mic ${ph === 'listen' ? 'listen' : ''}" id="b-mic" aria-label="${ph === 'listen' ? 'J’ai fini' : 'Lire à voix haute'}">${ico('mic')}</button><p class="lab">${lab}</p>`;
+      h = `<button class="mic ${ph === 'listen' ? 'listen' : ''}" id="b-mic" aria-label="${ph === 'listen' ? 'J’ai fini' : 'Lire à voix haute'}">${ico('mic')}</button><p class="lab">${lab}</p>${ph === 'ask' && P.tries > 0 ? '<button class="link" id="b-manual">Adulte : valider à la main</button>' : ''}`;
     } else {
-      h = `<p class="lab">${PROMPT[st.kind].replace('Appuie, puis ', '').replace(/^./, c => c.toUpperCase())}. Un adulte écoute et valide.</p>
+      h = `<p class="lab">${{letter: 'Dis le nom de la lettre', syl: 'Lis la syllabe', sent: 'Lis la phrase à voix haute'}[st.kind]}. Un adulte écoute et valide.</p>
         <div class="row"><button class="btn ok" id="b-yes">${ico('check')} Bien lu</button><button class="btn try" id="b-no">${ico('again')} Pas encore</button></div>
         <button class="link" id="b-hear">${ico('spk')} Écouter la bonne lecture</button>`;
     }
@@ -391,9 +393,10 @@ function handleHeard(res){
     toast('Le micro n’est pas disponible ici : un adulte peut valider la lecture.'); return;
   }
   if (!res.text && !res.cands.length) {
-    P.phase = 'ask'; renderCtrl();
+    P.tries++; P.phase = 'ask'; renderCtrl();
     setHeard(res.err === 'network' ? 'Pas de connexion pour écouter. Réessaie dans un instant.'
       : res.err === 'dismissed' ? 'Il faut autoriser le micro pour que je t’écoute.'
+      : res.voice ? `Je t’ai entendu, mais je n’ai pas compris. ${HINT[st.kind]}`
       : 'Je n’ai rien entendu… Appuie sur le micro et lis bien fort !'); return;
   }
   setHeard(`J’ai entendu : « ${res.text || res.cands[0]} »`);
@@ -420,7 +423,7 @@ function bad(){
   P.phase = 'ko'; renderCtrl();
   setTimeout(() => { if (P.stage && P.cur === it && P.phase === 'ko') sayCorrect(); }, 350);
 }
-function sayCorrect(){ const it = P.cur; if (!it) return; Voice.speak(P.stage.kind === 'sent' ? it.t : `${it.say}… ${it.say}.`); }
+function sayCorrect(){ const it = P.cur; if (!it) return; const k = P.stage.kind; Voice.speak(k === 'sent' ? it.t : k === 'letter' ? `La lettre ${it.say}.` : `${it.say}… ${it.say}.`); }
 function fixMiss(){
   const it = P.cur; if (P.miss !== it.id) return;
   if (P.stage.kind !== 'sent') { const r = prof().items[it.id]; if (r) r.ko = Math.max(0, r.ko - 1); const qi = P.queue.indexOf(it.id); if (qi >= 0) P.queue.splice(qi, 1); }
@@ -637,6 +640,7 @@ $('#ctrl').addEventListener('click', e => {
   else if (b.id === 'b-no' && P.phase === 'ask') { P.phase = 'listen'; bad(); }
   else if (b.id === 'b-hear') sayCorrect();
   else if (b.id === 'b-fix') fixMiss();
+  else if (b.id === 'b-manual') { P.manual = true; renderCtrl(); }
   else if (b.id === 'b-q') Voice.speak(P.cur.q);
   else if (b.id === 'b-next') { Voice.cancel(); if (P.phase === 'ko' && P.stage.kind === 'sent') toQuestion(); else nextItem(); }
   else if (b.classList.contains('opt')) answer(+b.dataset.i);

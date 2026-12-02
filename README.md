@@ -12,7 +12,11 @@ Application d’apprentissage des lettres et de préparation à la lecture : une
 
 ## Utilisation
 
-Ouvrir la page publiée par GitHub Pages. Pour l'écoute automatique :
+Ouvrir la page publiée par GitHub Pages.
+
+**Astuce micro** : la reconnaissance vocale des navigateurs comprend mal un son isolé très court. L'enfant dit donc « la lettre B » plutôt que « bé » seul, et lit chaque syllabe deux fois (« mi… mi »). Les deux formes, simple ou avec la tournure, sont acceptées. Si l'appli n'a pas compris, un lien « Adulte : valider à la main » apparaît.
+
+Pour l'écoute automatique :
 
 - **iPad / iPhone** : Safari, avec la dictée activée (Réglages › Général › Clavier › Activer la dictée). Au premier essai, autoriser le micro et la reconnaissance vocale.
 - **Android / ordinateur** : Chrome. Autoriser le micro au premier essai.
