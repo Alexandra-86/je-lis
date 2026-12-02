@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Apprendre à lire en jouant : lettres, syllabes et petites phrases, avec un micro qui écoute.">
+<title>Je lis !</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232446c6'/%3E%3Ctext x='32' y='46' font-family='Arial' font-weight='700' font-size='40' text-anchor='middle' fill='%23ffcd3c'%3EAa%3C/text%3E%3C/svg%3E">
+<style>
+@font-face{font-family:'Andika';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/andika-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Andika';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/andika-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Fredoka';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/fredoka-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Fredoka';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/fredoka-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Fredoka';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/fredoka-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Playwrite FR Trad';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/playwrite-fr-trad-latin-400-normal.woff2) format('woff2')}
+/* VOICE: joyeux et tendre, un maître qui félicite sans bruit
+   IDEA: la page Seyès du cahier de CP, posée sur un bureau bleu encre
+   PICTURE: la grande carte réglée Seyès avec la lettre en capitale, en script et à la plume
+   COLOUR and TYPE: bleu encre dominant, papier blanc, jaune soleil pour les étoiles ; Fredoka, Andika, Playwrite FR Trad
+   LAYOUT: une carte au centre, un gros bouton micro dessous, presque rien d'autre à lire */
+:root{color-scheme:light dark;
+  --bg:light-dark(#2446c6,#101c52);--bg2:light-dark(#1b37a6,#0a1440);
+  --paper:light-dark(#fffdf6,#f2efe6);--soft:light-dark(rgba(255,255,255,.16),rgba(255,255,255,.12));
+  --ink:#1a2240;--pen:#1f3fb8;--on:#fff;--muted:rgba(255,255,255,.8);
+  --sun:#ffcd3c;--sun-d:#d99a00;--ok:#16a35e;--try:#ff7a33;
+  --line:rgba(110,84,196,.36);--line2:rgba(110,84,196,.14);--margin:rgba(230,70,70,.55);--r:24px}
+@supports not (color:light-dark(#000,#fff)){:root{--bg:#2446c6;--bg2:#1b37a6;--paper:#fffdf6;--soft:rgba(255,255,255,.16)}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+body{margin:0;min-height:100vh;background:radial-gradient(120% 60% at 50% -10%,rgba(255,255,255,.15),transparent 60%) var(--bg);color:var(--on);font:17px/1.5 'Fredoka',system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+[hidden]{display:none!important}
+.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.fill{fill:currentColor;stroke:none}
+.screen{display:none;max-width:880px;margin:0 auto;padding:18px max(16px,4vw) 40px}
+.screen.on{display:block}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:0 24px;border-radius:999px;font-weight:600;font-size:19px;background:var(--soft);color:#fff;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)}
+.btn.sun{background:var(--sun);color:#3a2a00}.btn.ok{background:var(--ok)}.btn.try{background:var(--try)}
+.btn.ink{background:#2446c6}
+.btn:active,.opt:active,.prof:active,.node:active{transform:translateY(2px)}
+.icon-btn{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--soft);flex:none;transition:background .15s}
+.icon-btn.holding{background:var(--sun);color:#2a1d00;transition:background 1.2s linear}
+.link{color:var(--muted);text-decoration:underline;font-size:15px;min-height:44px;padding:0 10px;display:inline-flex;align-items:center;gap:6px}
+.link .ic{width:18px;height:18px}
+.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+
+/* Seyès */
+.page{position:relative;color:var(--ink);border-radius:var(--r);
+  background:linear-gradient(90deg,transparent 46px,var(--margin) 46px 48px,transparent 48px),
+  repeating-linear-gradient(90deg,transparent 0 31px,var(--line2) 31px 32px),
+  repeating-linear-gradient(180deg,transparent 0 31px,var(--line) 31px 32px),
+  repeating-linear-gradient(180deg,transparent 0 7px,var(--line2) 7px 8px),var(--paper);
+  box-shadow:0 12px 0 -4px var(--bg2),0 24px 50px rgba(0,0,0,.28)}
+.print{font-family:'Andika',system-ui,sans-serif;font-weight:700}
+.script{font-family:'Playwrite FR Trad','Segoe Script','Snell Roundhand',cursive;font-weight:400;color:var(--pen)}
+
+/* Accueil */
+.hero{display:grid;justify-items:center;text-align:center;gap:4px;padding-top:6px}
+.hero-card{width:min(100%,440px);padding:16px 16px 16px 62px;display:flex;justify-content:center;align-items:baseline;gap:22px}
+.hero-card .print{font-size:84px;line-height:1.2}.hero-card .script{font-size:62px;line-height:1.6}
+h1{font:700 clamp(40px,9vw,54px)/1.05 'Fredoka',sans-serif;margin:22px 0 0;text-wrap:balance}
+.sub{margin:6px 0 0;color:var(--muted);max-width:36ch}
+h2.h{font:600 24px/1.2 'Fredoka';margin:30px 0 14px;text-align:center}
+.profiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;max-width:640px;margin:0 auto}
+.prof{background:var(--paper);color:var(--ink);border-radius:22px;padding:18px 12px;display:grid;justify-items:center;gap:2px;box-shadow:0 6px 0 rgba(0,0,0,.2)}
+.prof .av{font-size:54px;line-height:1.15}.prof .pn{font-weight:700;font-size:21px}.prof .ps{font-size:14px;color:#4a5275}
+.addform{background:var(--paper);color:var(--ink);border-radius:22px;padding:20px;display:grid;gap:14px;max-width:480px;margin:18px auto 0}
+.addform label{font-weight:600}
+.addform input{font:600 20px 'Fredoka',sans-serif;padding:10px 16px;border-radius:14px;border:2px solid rgba(36,70,198,.25);min-height:52px;width:100%;color:var(--ink);background:#fff}
+.avs{display:flex;flex-wrap:wrap;gap:8px}
+.avs button{width:56px;height:56px;border-radius:16px;font-size:32px;background:rgba(36,70,198,.08)}
+.avs button[aria-pressed=true]{outline:3px solid #2446c6;background:rgba(255,205,60,.55)}
+.center{display:flex;justify-content:center;margin-top:16px}
+
+/* Carte */
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.who{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 16px 0 6px;border-radius:999px;background:var(--soft);font-weight:600;font-size:19px}
+.who .av{font-size:30px}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:999px;background:var(--soft);font-weight:600}
+.pill .ic{width:20px;height:20px}.pill .star{color:var(--sun)}
+.mt{font:700 clamp(30px,6vw,40px)/1.1 'Fredoka';margin:26px 0 6px;text-align:center}
+.path{position:relative;display:grid;gap:14px;padding:6px 0 40px}
+.path::before{content:'';position:absolute;left:50%;top:10px;bottom:30px;border-left:4px dashed rgba(255,255,255,.28)}
+.lvl{position:relative;z-index:1;justify-self:center;margin:18px 0 2px;background:var(--bg);padding:6px 18px;border-radius:999px;font-size:21px;font-weight:600;text-align:center;line-height:1.25}
+.lvl span{display:block;font-size:14px;color:var(--sun)}
+.node{position:relative;z-index:1;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px;width:min(100%,430px);padding:14px 16px;border-radius:22px;background:var(--paper);color:var(--ink);text-align:left;box-shadow:0 6px 0 rgba(0,0,0,.2)}
+.node.l{justify-self:start}.node.r{justify-self:end}
+.disc{width:66px;height:66px;border-radius:50%;display:grid;place-items:center;background:#2446c6;color:#fff;font:700 19px/1.05 'Andika',sans-serif;text-align:center;padding:4px}
+.node.cur{outline:4px solid var(--sun);outline-offset:3px}
+.node.done .disc{background:var(--ok)}
+.nk{display:block;font-size:13px;color:#59607f;font-weight:600}.nn{display:block;font-weight:700;font-size:19px;line-height:1.2}
+.meter{display:block;height:9px;border-radius:9px;background:rgba(36,70,198,.13);margin:8px 0 3px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--sun);border-radius:9px}
+.nc{display:block;font-size:13px;color:#59607f}
+.node.locked{background:rgba(255,255,255,.1);color:rgba(255,255,255,.75);box-shadow:none}
+.node.locked .disc{background:rgba(255,255,255,.14)}.node.locked .nk,.node.locked .nc{color:rgba(255,255,255,.6)}
+.node.locked .meter{background:rgba(255,255,255,.14)}
+@media(max-width:600px){.node.l,.node.r{justify-self:stretch;width:100%}.path::before{left:47px}}
+
+/* Jeu */
+.top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+.pk{margin:0;font-size:13px;color:var(--sun);font-weight:600}.pt{margin:0;font-size:20px;font-weight:600;line-height:1.2}
+.tr{display:flex;align-items:center;gap:10px}
+.stars{display:grid;grid-template-columns:repeat(5,16px);gap:3px}
+.stars .ic{width:16px;height:16px;color:rgba(255,255,255,.3)}.stars .on{color:var(--sun)}
+.stage{max-width:660px;margin:20px auto 0;display:grid;gap:14px;justify-items:center}
+.card{width:100%;min-height:clamp(230px,40vh,340px);display:grid;place-items:center;padding:30px 20px 30px 62px;transition:box-shadow .25s}
+.card.ok{box-shadow:0 0 0 6px var(--ok),0 24px 50px rgba(0,0,0,.28)}
+.card.ko{box-shadow:0 0 0 6px var(--try),0 24px 50px rgba(0,0,0,.28)}
+.res{position:absolute;top:-16px;right:-10px;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;color:#fff;transform:scale(0);transition:transform .3s cubic-bezier(.2,1.6,.4,1)}
+.res .ic{width:32px;height:32px;stroke-width:3}
+.card.ok .res{transform:scale(1);background:var(--ok)}.card.ko .res{transform:scale(1);background:var(--try)}
+.glyphs{display:flex;align-items:baseline;justify-content:center;gap:clamp(16px,5vw,44px);flex-wrap:wrap}
+.glyphs .print{font-size:clamp(72px,19vw,150px);line-height:1.25}
+.glyphs .script{font-size:clamp(54px,14vw,112px);line-height:1.6}
+.solo .print{font-size:clamp(120px,34vw,220px)}.solo .script{font-size:clamp(92px,26vw,170px)}
+.syl{text-align:center;display:grid;justify-items:center}
+.syl .print{font-size:clamp(76px,20vw,150px);line-height:1.15;letter-spacing:.02em}
+.syl .script{font-size:clamp(44px,11vw,84px);line-height:1.7}
+.gr{color:#c8326f;border-bottom:5px solid currentColor;border-radius:0 0 50% 50%/0 0 14px 14px}
+.sent{font:400 clamp(26px,6vw,40px)/1.6 'Andika',sans-serif;margin:0;text-align:left;text-wrap:pretty}
+.long .sent{font-size:clamp(22px,4.6vw,31px)}
+.w{border-radius:6px;padding:0 2px;transition:background .2s}.w.hit{background:rgba(22,163,94,.24)}
+.heard{margin:0;min-height:1.5em;font-size:16px;color:var(--muted);text-align:center;max-width:40ch}
+.ctrl{display:grid;justify-items:center;gap:12px;min-height:190px;text-align:center;width:100%;align-content:start}
+.lab{margin:0;font-size:19px;color:var(--muted);max-width:32ch}
+.lab.big{font-size:32px;color:#fff;font-weight:700}
+.mic{width:112px;height:112px;border-radius:50%;background:var(--sun);color:#2a1d00;display:grid;place-items:center;box-shadow:0 8px 0 var(--sun-d),0 18px 30px rgba(0,0,0,.25);position:relative}
+.mic .ic{width:48px;height:48px}
+.mic.listen{background:#fff;color:var(--try)}
+.mic.listen::before,.mic.listen::after{content:'';position:absolute;inset:-6px;border-radius:50%;border:4px solid var(--sun);animation:ring 1.4s ease-out infinite}
+.mic.listen::after{animation-delay:.7s}
+@keyframes ring{from{transform:scale(1);opacity:.9}to{transform:scale(1.55);opacity:0}}
+.q{font-size:22px;font-weight:600;margin:0;display:flex;align-items:center;gap:10px;justify-content:center;flex-wrap:wrap}
+.q .icon-btn{width:44px;height:44px}
+.opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:100%}
+.opt{background:var(--paper);color:var(--ink);border-radius:18px;padding:14px 10px;display:grid;justify-items:center;align-content:center;gap:6px;font:700 18px/1.25 'Andika',sans-serif;box-shadow:0 6px 0 rgba(0,0,0,.2);min-height:116px}
+.opt .em{font-size:46px;line-height:1}
+.opt.right{outline:5px solid var(--ok);outline-offset:2px}.opt.wrong{outline:5px solid var(--try);outline-offset:2px}.opt.dim{opacity:.45}
+@media(max-width:520px){.opts{grid-template-columns:1fr}.opt{grid-template-columns:auto minmax(0,1fr);justify-items:start;text-align:left;min-height:68px;gap:14px}.opt .em{font-size:36px}}
+
+/* Album */
+.alb{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:12px;margin-top:18px}
+.stk{background:var(--paper);color:var(--ink);border-radius:18px;padding:14px 6px;text-align:center;display:grid;gap:2px;justify-items:center;font-size:15px;font-weight:600}
+.stk .e{font-size:54px;line-height:1.15}
+.stk.no{background:rgba(255,255,255,.1);color:rgba(255,255,255,.55)}.stk.no .e{font:700 42px/1.45 'Fredoka'}
+
+/* Calques */
+.overlay{position:fixed;inset:0;z-index:50;background:rgba(8,14,48,.86);display:grid;place-items:center;padding:20px;overflow:auto;animation:fade .25s}
+@keyframes fade{from{opacity:0}}
+.ov-box{background:var(--paper);color:var(--ink);border-radius:28px;padding:28px 24px;max-width:460px;width:100%;text-align:center;display:grid;gap:10px;justify-items:center}
+.ov-k{margin:0;color:#c8326f;font-weight:600}.ov-t{margin:0;font:700 30px/1.15 'Fredoka';text-wrap:balance}
+.ov-box p{margin:0}
+.medal{width:96px;height:96px;border-radius:50%;background:var(--sun);display:grid;place-items:center;color:#fff;box-shadow:0 6px 0 var(--sun-d)}
+.medal .ic{width:56px;height:56px}
+.big-sticker{font-size:128px;line-height:1.1;animation:popin .7s cubic-bezier(.2,1.6,.4,1)}
+@keyframes popin{from{transform:scale(.2) rotate(-30deg);opacity:0}}
+.fx{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.ov-foot{position:absolute;left:0;right:0;bottom:24px;display:grid;justify-items:center;gap:10px;text-align:center;padding:0 16px;pointer-events:none}
+.ov-foot>*{pointer-events:auto}
+.ov-head{position:absolute;left:0;right:0;top:18px;text-align:center;font:700 26px/1.2 'Fredoka';padding:0 16px;pointer-events:none}
+.ov-head small{display:block;font-size:17px;color:var(--muted);font-weight:500}
+.overlay.sky{background:linear-gradient(#55c3ff,#2446c6)}
+.overlay.night{background:#0a1236;padding:0}
+.bal{position:absolute;bottom:-190px;width:92px;height:170px;animation:rise var(--d) linear var(--dl) infinite}
+.bb{position:relative;display:grid;place-items:center;width:92px;height:110px;border-radius:50% 50% 47% 47%/56% 56% 44% 44%;background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.75) 0 7%,transparent 24%),hsl(var(--h) 82% 56%);color:#fff;font:700 34px/1 'Andika',sans-serif;box-shadow:inset -9px -12px 0 rgba(0,0,0,.12);transition:transform .16s,opacity .16s;animation:sway 2.6s ease-in-out infinite alternate}
+.bb::after{content:'';position:absolute;top:100%;left:50%;width:2px;height:56px;background:rgba(255,255,255,.65)}
+.bal.pop .bb{transform:scale(1.5);opacity:0}
+@keyframes rise{to{transform:translateY(calc(-100vh - 260px))}}
+@keyframes sway{from{transform:translateX(-8px) rotate(-4deg)}to{transform:translateX(8px) rotate(4deg)}}
+.mem-grid{display:grid;grid-template-columns:repeat(3,minmax(0,104px));gap:12px;justify-content:center}
+.mem{aspect-ratio:3/4;border-radius:16px;background:var(--sun);color:#3a2a00;display:grid;place-items:center;box-shadow:0 6px 0 var(--sun-d);font-size:50px;line-height:1}
+.mem .f{display:none}.mem .b .ic{width:34px;height:34px}
+.mem.open{background:#fff}.mem.open .f{display:block}.mem.open .b{display:none}
+.mem.done{background:#d6f3e4;box-shadow:0 6px 0 #9fd9bb}
+.panel{background:var(--paper);color:var(--ink);border-radius:26px;padding:24px;max-width:540px;width:100%;display:grid;gap:20px}
+.panel h2{margin:0;font:700 26px/1.2 'Fredoka'}
+.panel h3{margin:0 0 8px;font-size:17px}
+.seg{display:flex;background:rgba(36,70,198,.1);border-radius:999px;padding:4px;gap:4px}
+.seg button{flex:1;min-height:46px;border-radius:999px;font-weight:600;color:var(--ink);padding:0 10px}
+.seg button[aria-pressed=true]{background:#2446c6;color:#fff}
+.note{font-size:14px;color:#4a5275;margin:8px 0 0}
+.rng{display:flex;gap:12px;align-items:center}.rng input{flex:1;accent-color:#2446c6;min-height:44px}
+.chk{display:flex;gap:10px;align-items:center;font-weight:600;min-height:44px}.chk input{width:24px;height:24px;accent-color:#2446c6}
+.panel .btn{font-size:17px;min-height:50px}
+.panel .btn.line{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px rgba(26,34,64,.2)}
+.panel .btn.warn{background:transparent;color:#c0392b;box-shadow:inset 0 0 0 2px rgba(192,57,43,.35)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.stats b{display:block;font-size:26px;color:#2446c6}.stats span{font-size:13px;color:#4a5275}
+.conf{position:fixed;top:-24px;width:10px;height:16px;border-radius:3px;z-index:70;pointer-events:none;animation:fall var(--t) linear forwards}
+@keyframes fall{to{transform:translate(var(--x),112vh) rotate(760deg)}}
+#toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,calc(100% + 40px));visibility:hidden;background:#0b153f;color:#fff;padding:12px 18px;border-radius:14px;width:max-content;max-width:min(92vw,460px);font-size:16px;z-index:90;transition:transform .3s;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+#toast.on{transform:translate(-50%,0);visibility:visible}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  .bal{position:relative;bottom:auto;left:auto!important;animation:none!important}
+  .bal-field{display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:10px;height:100%;padding:90px 12px}
+  .conf{display:none}}
+</style>
+</head>
+<body>
+
+<section class="screen on" id="s-home">
+  <header class="hero">
+    <div class="page hero-card" aria-hidden="true"><span class="print">A</span><span class="print">a</span><span class="script">a</span></div>
+    <h1>Je lis !</h1>
+    <p class="sub">Les lettres, puis les syllabes, puis les petites phrases.</p>
+  </header>
+  <h2 class="h" id="h-who">Qui joue ?</h2>
+  <div class="profiles" id="profiles"></div>
+  <div class="center"><button class="btn" id="b-add" hidden>+ Ajouter un enfant</button></div>
+  <form class="addform" id="addform" hidden>
+    <label for="f-name">Prénom de l’enfant</label>
+    <input id="f-name" maxlength="20" autocomplete="off" placeholder="Prénom">
+    <span style="font-weight:600">Son animal</span>
+    <div class="avs" id="f-avs"></div>
+    <div class="row"><button class="btn ink" type="submit">C’est parti !</button><button class="btn" type="button" id="f-cancel" style="background:rgba(36,70,198,.1);color:var(--ink)">Annuler</button></div>
+  </form>
+</section>
+
+<section class="screen" id="s-map">
+  <header class="bar">
+    <button class="who" id="m-who" aria-label="Changer d’enfant"></button>
+    <span class="spacer"></span>
+    <span class="pill" title="Bonnes réponses"><svg class="ic fill star" viewBox="0 0 24 24"><use href="#i-star"/></svg><b id="m-pts">0</b></span>
+    <button class="pill" id="m-alb" aria-label="Album d’autocollants"><svg class="ic" viewBox="0 0 24 24"><use href="#i-book"/></svg><b id="m-albn">0</b></button>
+    <button class="icon-btn gear" aria-label="Espace parents : maintenir appuyé"><svg class="ic" viewBox="0 0 24 24"><use href="#i-set"/></svg></button>
+  </header>
+  <h1 class="mt">Choisis ton étape</h1>
+  <div class="path" id="path"></div>
+</section>
+
+<section class="screen" id="s-play">
+  <header class="top">
+    <button class="icon-btn" id="p-back" aria-label="Retour aux étapes"><svg class="ic" viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <div><p class="pk" id="p-sub"></p><p class="pt" id="p-title"></p></div>
+    <div class="tr"><div class="stars" id="stars"></div><button class="icon-btn gear" aria-label="Espace parents : maintenir appuyé"><svg class="ic" viewBox="0 0 24 24"><use href="#i-set"/></svg></button></div>
+  </header>
+  <main class="stage">
+    <div class="card page" id="card"></div>
+    <p class="heard" id="heard" aria-live="polite"></p>
+    <div class="ctrl" id="ctrl"></div>
+  </main>
+</section>
+
+<section class="screen" id="s-album">
+  <header class="bar">
+    <button class="icon-btn" id="a-back" aria-label="Retour"><svg class="ic" viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+    <h1 class="mt" style="margin:0;text-align:left;font-size:30px">Mon album</h1>
+  </header>
+  <p class="sub" id="a-sub"></p>
+  <div class="alb" id="alb"></div>
+</section>
+
+<div id="toast" role="status"></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></symbol>
+  <symbol id="i-spk" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18.2 6.3a8.2 8.2 0 0 1 0 11.4"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.4L12 17.4l-5.8 3 1.1-6.4-4.7-4.6 6.5-.9z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9.5" rx="2.2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-again" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4.5 4v4.5H9"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19"/><path d="M10 8.5h5"/></symbol>
+</svg>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
