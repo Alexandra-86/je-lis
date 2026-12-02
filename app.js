@@ -8,8 +8,10 @@ const ico = (id, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-h
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const PRAISE = ['Bravo !', 'Super !', 'Génial !', 'Bien joué !', 'Excellent !', 'Trop fort !'];
-const PROMPT = {letter:'Appuie, puis dis : « la lettre… » et son nom', syl:'Appuie, puis lis la syllabe deux fois', sent:'Appuie, puis lis la phrase à voix haute'};
-const HINT = {letter:'Dis bien fort : « la lettre… » puis son nom.', syl:'Lis la syllabe deux fois, bien fort.', sent:'Lis la phrase un peu plus fort.'};
+const sayLettre = () => { const p = prof(); return !!p && p.set.say === 'lettre'; };
+const PROMPT = k => k === 'letter' ? (sayLettre() ? 'Appuie, puis dis : « la lettre… » et son nom' : 'Appuie, puis dis le nom de la lettre')
+  : k === 'syl' ? 'Appuie, puis lis la syllabe deux fois' : 'Appuie, puis lis la phrase à voix haute';
+const HINT = {letter:'Essaie en disant : « la lettre… » puis son nom.', syl:'Lis la syllabe deux fois, bien fort.', sent:'Lis la phrase un peu plus fort.'};
 const KINDN = {letter:['lettre','lettres'], syl:['syllabe','syllabes'], sent:['phrase','phrases']};
 
 /* ---------- Mémoire locale ---------- */
@@ -44,11 +46,11 @@ function sanitizeProfile(p){
     points: int(p.points), since: int(p.since, 1000), rewards: int(p.rewards), gold: int(p.gold),
     stickers: Array.isArray(p.stickers) ? STICKER_E.filter(e => p.stickers.includes(e)) : [],
     done, unlockAll: p.unlockAll === true, cur: STAGE_IDS.includes(p.cur) ? p.cur : STAGE_IDS[0],
-    set: {mode: set.mode === 'parent' ? 'parent' : 'auto', forms: set.forms === 'one' ? 'one' : 'all', rate: rate >= 0.6 && rate <= 1.1 ? rate : 0.85}
+    set: {mode: set.mode === 'parent' ? 'parent' : 'auto', forms: set.forms === 'one' ? 'one' : 'all', rate: rate >= 0.6 && rate <= 1.1 ? rate : 0.85, say: set.say === 'lettre' ? 'lettre' : 'seul'}
   };
 }
 const prof = () => Store.d.profiles.find(p => p.id === Store.d.cur);
-const newProfile = (name, av) => ({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, av, items: {}, points: 0, since: 0, rewards: 0, stickers: [], gold: 0, done: {}, unlockAll: false, cur: C.STAGES[0].id, set: {mode: 'auto', forms: 'all', rate: 0.85}});
+const newProfile = (name, av) => ({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, av, items: {}, points: 0, since: 0, rewards: 0, stickers: [], gold: 0, done: {}, unlockAll: false, cur: C.STAGES[0].id, set: {mode: 'auto', forms: 'all', rate: 0.85, say: 'seul'}});
 
 /* ---------- Voix ---------- */
 const Voice = {
@@ -243,17 +245,31 @@ function renderHome(){
 }
 
 /* ---------- Carte des étapes ---------- */
-function mastered(it, st){ const r = prof().items[it.id]; return !!r && r.ok >= st.need && r.last === 1; }
+const INFO = new Map(); C.STAGES.forEach((st, i) => st.items.forEach(it => INFO.set(it.id, {it, st, i})));
+const kindOf = it => INFO.get(it.id).st.kind;
+const K = () => P.cur ? kindOf(P.cur) : P.stage.kind;
+function mastered(it){ const r = prof().items[it.id]; return !!r && r.ok >= INFO.get(it.id).st.need && r.last === 1; }
+/* à retravailler : au moins une erreur, et pas encore plus de réussites que d'erreurs (ou raté la dernière fois) */
+function weak(it, p){ const r = (p || prof()).items[it.id]; return !!r && r.ko > 0 && (r.last === 0 || r.ko >= r.ok); }
+function toRevise(p){
+  const out = []; INFO.forEach(({it}) => { if (weak(it, p)) out.push(it); });
+  const sc = it => { const r = (p || prof()).items[it.id]; return (r.ko - r.ok) * 10 + r.ko; };
+  return out.sort((a, b) => sc(b) - sc(a));
+}
+const REVIEW = {id: 'rev', lvl: 0, kind: 'mix', review: true, title: 'Révision des erreurs', badge: '', need: 1, items: []};
 function unlocked(i){ const p = prof(); return i === 0 || p.unlockAll || !!p.done[C.STAGES[i - 1].id] || p.cur === C.STAGES[i].id; }
 function renderMap(){
   const p = prof(); if (!p) return show('home');
   $('#m-who').innerHTML = `<span class="av">${esc(p.av)}</span><span>${esc(p.name)}</span>`;
   $('#m-pts').textContent = p.points; $('#m-albn').textContent = p.stickers.length;
   let h = '', lvl = 0;
+  const nRev = toRevise(p).length;
+  if (nRev) h += `<button class="node rev cur" data-st="rev"><span class="disc" style="background:var(--try)">${nRev}</span>
+      <span><span class="nk">Pour progresser</span><span class="nn">Révision des erreurs</span><span class="nc">${nRev} ${nRev > 1 ? 'éléments' : 'élément'} à retravailler</span></span></button>`;
   C.STAGES.forEach((st, i) => {
     if (st.lvl !== lvl) { lvl = st.lvl; h += `<h2 class="lvl"><span>Niveau ${lvl}</span>${lvl === 1 ? 'Lettres et syllabes' : 'Petites phrases'}</h2>`; }
     const open = unlocked(i), m = st.items.filter(it => mastered(it, st)).length, tot = st.items.length, done = !!p.done[st.id];
-    h += `<button class="node ${i % 2 ? 'r' : 'l'} ${open ? '' : 'locked'} ${done ? 'done' : ''} ${p.cur === st.id && open ? 'cur' : ''}" data-st="${st.id}">
+    h += `<button class="node ${i % 2 ? 'r' : 'l'} ${open ? '' : 'locked'} ${done ? 'done' : ''} ${p.cur === st.id && open && !nRev ? 'cur' : ''}" data-st="${st.id}">
       <span class="disc">${open ? esc(st.badge) : ico('lock')}</span>
       <span><span class="nk">Étape ${i + 1}${done ? ' · réussie' : ''}</span><span class="nn">${esc(st.title)}</span>
       <span class="meter"><i style="width:${Math.round(m / tot * 100)}%"></i></span><span class="nc">${m} / ${tot} ${KINDN[st.kind][1]} acquises</span></span></button>`;
@@ -272,13 +288,17 @@ function renderAlbum(){
 /* ---------- Partie ---------- */
 const P = {stage: null, queue: [], cur: null, lastId: null, phase: 'ask', form: 'all', readOk: false, miss: null, opts: [], ans: null, busy: false, tries: 0, manual: false};
 function openStage(id){
-  const p = prof(); p.cur = id; Store.save();
+  const p = prof();
+  if (id === 'rev') { REVIEW.items = toRevise(p); if (!REVIEW.items.length) { toast('Aucune erreur à revoir pour l’instant.'); return; } }
+  else { p.cur = id; Store.save(); }
   P.stage = null; show('play');
-  P.stage = C.STAGES.find(s => s.id === id); P.queue = []; P.lastId = null;
+  P.stage = id === 'rev' ? REVIEW : C.STAGES.find(s => s.id === id); P.queue = []; P.lastId = null; P.cur = null;
   nextItem();
 }
 function buildQueue(){
-  const st = P.stage, p = prof(), all = st.items.map(i => i.id), size = st.kind === 'sent' ? 4 : 6;
+  const st = P.stage, p = prof();
+  if (st.review) { P.queue = P.queue.concat(C.shuffle(toRevise(p).map(i => i.id).filter(id => !P.queue.includes(id) && id !== P.lastId)).slice(0, 8)); return; }
+  const all = st.items.map(i => i.id), size = st.kind === 'sent' ? 4 : 6;
   const notM = st.items.filter(it => !mastered(it, st)).map(i => i.id).filter(id => !P.queue.includes(id));
   let pool;
   if (notM.length) {
@@ -297,28 +317,30 @@ async function nextItem(){
   if (P.busy || !P.stage) return; P.busy = true;
   const p = prof(), st = P.stage;
   if (p.since >= 10) await runReward();
-  if (!p.done[st.id] && st.items.every(it => mastered(it, st))) {
+  if (!st.review && !p.done[st.id] && st.items.every(it => mastered(it, st))) {
     p.done[st.id] = true; Store.save();
     const go = await stageDone(st);
     if (go) { P.busy = false; openStage(go); return; }
   }
   if (!P.stage) { P.busy = false; return; }
   if (P.queue.length < 2) buildQueue();
+  if (st.review && !P.queue.length) { P.busy = false; await reviewDone(); return; }
   let id = P.queue.shift();
   if (id === P.lastId && P.queue.length) { P.queue.splice(1, 0, id); id = P.queue.shift(); }
-  P.cur = st.items.find(i => i.id === id); P.lastId = id;
+  P.cur = INFO.get(id).it; P.lastId = id;
   P.phase = 'ask'; P.readOk = false; P.miss = null; P.ans = null; P.tries = 0; P.manual = false;
   P.form = p.set.forms === 'one' ? pick(['up', 'low', 'cur']) : 'all';
   P.busy = false;
   renderPlay();
 }
 function markHTML(m){ return esc(m).replace(/\[([^\]]+)\]/g, '<b class="gr">$1</b>'); }
-function cardHTML(it, st){
-  if (st.kind === 'letter') {
+function cardHTML(it){
+  const k = kindOf(it);
+  if (k === 'letter') {
     const parts = [['up', it.t.toUpperCase(), 'print'], ['low', it.t, 'print'], ['cur', it.t, 'script']].filter(x => P.form === 'all' || x[0] === P.form);
     return `<div class="glyphs ${P.form === 'all' ? '' : 'solo'}" aria-label="Lettre ${esc(it.t)}">${parts.map(x => `<span class="${x[2]}">${esc(x[1])}</span>`).join('')}</div>`;
   }
-  if (st.kind === 'syl') return `<div class="syl"><span class="print">${markHTML(it.m)}</span><span class="script">${esc(it.t)}</span></div>`;
+  if (k === 'syl') return `<div class="syl"><span class="print">${markHTML(it.m)}</span><span class="script">${esc(it.t)}</span></div>`;
   return `<p class="sent">${it.words.map((w, i) => `<span class="w" data-i="${i}">${esc(w)}</span>`).join(' ')}</p>`;
 }
 function renderStars(){
@@ -328,12 +350,12 @@ function renderStars(){
 }
 function renderPlay(){
   const st = P.stage, i = C.STAGES.indexOf(st);
-  $('#p-sub').textContent = `Niveau ${st.lvl} · Étape ${i + 1}`;
+  $('#p-sub').textContent = st.review ? 'Pour progresser' : `Niveau ${st.lvl} · Étape ${i + 1}`;
   $('#p-title').textContent = st.title;
   renderStars();
   const card = $('#card');
-  card.className = 'card page ' + st.kind + (st.long ? ' long' : '');
-  card.innerHTML = cardHTML(P.cur, st) + `<span class="res">${ico('check')}</span>`;
+  card.className = 'card page ' + K() + (INFO.get(P.cur.id).st.long ? ' long' : '');
+  card.innerHTML = cardHTML(P.cur) + `<span class="res">${ico('check')}</span>`;
   setHeard('');
   renderCtrl();
 }
@@ -341,14 +363,14 @@ function setHeard(t){ $('#heard').textContent = t; }
 function paintHits(hits){ $$('#card .w').forEach((el, i) => el.classList.toggle('hit', !!hits[i])); }
 function renderCtrl(){
   const box = $('#ctrl'), st = P.stage; if (!st) return;
-  const ph = P.phase, mic = micMode() && !P.manual, what = KINDN[st.kind][0];
+  const ph = P.phase, mic = micMode() && !P.manual, kd = K(), what = KINDN[kd][0];
   let h = '';
   if (ph === 'ask' || ph === 'listen') {
     if (mic) {
-      const lab = ph === 'listen' ? (st.kind === 'sent' ? 'Je t’écoute… touche le bouton quand tu as fini' : 'Je t’écoute…') : PROMPT[st.kind];
+      const lab = ph === 'listen' ? (kd === 'sent' ? 'Je t’écoute… touche le bouton quand tu as fini' : 'Je t’écoute…') : PROMPT(kd);
       h = `<button class="mic ${ph === 'listen' ? 'listen' : ''}" id="b-mic" aria-label="${ph === 'listen' ? 'J’ai fini' : 'Lire à voix haute'}">${ico('mic')}</button><p class="lab">${lab}</p>${ph === 'ask' && P.tries > 0 ? '<button class="link" id="b-manual">Adulte : valider à la main</button>' : ''}`;
     } else {
-      h = `<p class="lab">${{letter: 'Dis le nom de la lettre', syl: 'Lis la syllabe', sent: 'Lis la phrase à voix haute'}[st.kind]}. Un adulte écoute et valide.</p>
+      h = `<p class="lab">${{letter: 'Dis le nom de la lettre', syl: 'Lis la syllabe', sent: 'Lis la phrase à voix haute'}[kd]}. Un adulte écoute et valide.</p>
         <div class="row"><button class="btn ok" id="b-yes">${ico('check')} Bien lu</button><button class="btn try" id="b-no">${ico('again')} Pas encore</button></div>
         <button class="link" id="b-hear">${ico('spk')} Écouter la bonne lecture</button>`;
     }
@@ -356,7 +378,7 @@ function renderCtrl(){
     h = `<p class="lab big">${pick(PRAISE)}</p>`;
   } else if (ph === 'ko') {
     h = `<p class="lab">Presque ! Écoute bien, cette ${what} reviendra bientôt.</p>
-      <div class="row"><button class="btn" id="b-hear">${ico('spk')} Réécouter</button><button class="btn sun" id="b-next">${st.kind === 'sent' ? 'La question' : 'Suivant'} ${ico('next')}</button></div>
+      <div class="row"><button class="btn" id="b-hear">${ico('spk')} Réécouter</button><button class="btn sun" id="b-next">${kd === 'sent' ? 'La question' : 'Suivant'} ${ico('next')}</button></div>
       ${mic ? '<button class="link" id="b-fix">Adulte : c’était bien lu</button>' : ''}`;
   } else if (ph === 'question' || ph === 'answered') {
     const it = P.cur;
@@ -370,7 +392,7 @@ function onMic(){
   if (P.phase === 'listen') { Listen.stop(); return; }
   if (P.phase !== 'ask' || P.busy) return;
   Voice.cancel();
-  const st = P.stage, it = P.cur, long = st.kind === 'sent';
+  const st = P.stage, it = P.cur, long = K() === 'sent';
   P.phase = 'listen'; renderCtrl(); setHeard(''); if (long) paintHits([]);
   Listen.start({
     long,
@@ -393,14 +415,16 @@ function handleHeard(res){
     toast('Le micro n’est pas disponible ici : un adulte peut valider la lecture.'); return;
   }
   if (!res.text && !res.cands.length) {
-    P.tries++; P.phase = 'ask'; renderCtrl();
+    P.tries++; P.phase = 'ask';
+    if (res.voice && K() === 'letter' && !sayLettre()) { prof().set.say = 'lettre'; Store.save(); }   /* ce navigateur a besoin de « la lettre… » */
+    renderCtrl();
     setHeard(res.err === 'network' ? 'Pas de connexion pour écouter. Réessaie dans un instant.'
       : res.err === 'dismissed' ? 'Il faut autoriser le micro pour que je t’écoute.'
-      : res.voice ? `Je t’ai entendu, mais je n’ai pas compris. ${HINT[st.kind]}`
+      : res.voice ? `Je t’ai entendu, mais je n’ai pas compris. ${HINT[K()]}`
       : 'Je n’ai rien entendu… Appuie sur le micro et lis bien fort !'); return;
   }
   setHeard(`J’ai entendu : « ${res.text || res.cands[0]} »`);
-  if (st.kind === 'sent') {
+  if (K() === 'sent') {
     const hits = C.matchSentence(it, res.text); paintHits(hits);
     hits.filter(Boolean).length >= C.needHits(hits.length) ? good() : bad();
   } else (C.matchItem(it, [res.text].concat(res.cands)) ? good() : bad());
@@ -408,25 +432,25 @@ function handleHeard(res){
 function good(){
   const p = prof(), st = P.stage, it = P.cur;
   p.points++; p.since++;
-  if (st.kind === 'sent') P.readOk = true; else record(it, true);
+  if (K() === 'sent') P.readOk = true; else record(it, true);
   Store.save(); Sfx.ok(); renderStars();
   const card = $('#card'); card.classList.remove('ko'); card.classList.add('ok');
   P.phase = 'ok'; renderCtrl();
-  if (st.kind === 'sent') { paintHits(it.words.map(() => true)); setTimeout(() => { if (P.stage && P.cur === it && P.phase === 'ok') toQuestion(); }, 900); }
+  if (K() === 'sent') { paintHits(it.words.map(() => true)); setTimeout(() => { if (P.stage && P.cur === it && P.phase === 'ok') toQuestion(); }, 900); }
   else setTimeout(() => { if (P.cur === it && P.phase === 'ok') nextItem(); }, 1100);
 }
 function bad(){
   const st = P.stage, it = P.cur;
-  if (st.kind === 'sent') P.readOk = false; else { record(it, false); requeue(it.id); }
+  if (K() === 'sent') P.readOk = false; else { record(it, false); requeue(it.id); }
   P.miss = it.id; Store.save(); Sfx.miss();
   $('#card').classList.add('ko'); $('#card .res').innerHTML = ico('again');
   P.phase = 'ko'; renderCtrl();
   setTimeout(() => { if (P.stage && P.cur === it && P.phase === 'ko') sayCorrect(); }, 350);
 }
-function sayCorrect(){ const it = P.cur; if (!it) return; const k = P.stage.kind; Voice.speak(k === 'sent' ? it.t : k === 'letter' ? `La lettre ${it.say}.` : `${it.say}… ${it.say}.`); }
+function sayCorrect(){ const it = P.cur; if (!it) return; const k = K(); Voice.speak(k === 'sent' ? it.t : k === 'letter' && sayLettre() ? `La lettre ${it.say}.` : `${it.say}… ${it.say}.`); }
 function fixMiss(){
   const it = P.cur; if (P.miss !== it.id) return;
-  if (P.stage.kind !== 'sent') { const r = prof().items[it.id]; if (r) r.ko = Math.max(0, r.ko - 1); const qi = P.queue.indexOf(it.id); if (qi >= 0) P.queue.splice(qi, 1); }
+  if (K() !== 'sent') { const r = prof().items[it.id]; if (r) r.ko = Math.max(0, r.ko - 1); const qi = P.queue.indexOf(it.id); if (qi >= 0) P.queue.splice(qi, 1); }
   P.miss = null; $('#card .res').innerHTML = ico('check'); Voice.cancel(); good();
 }
 function toQuestion(){
@@ -489,7 +513,7 @@ function gameFire(){
   });
 }
 function balloonLabels(){
-  const st = P.stage && P.stage.kind !== 'sent' ? P.stage : C.STAGES[3];
+  const st = P.stage && !P.stage.review && P.stage.kind !== 'sent' ? P.stage : C.STAGES[3];
   return C.shuffle(st.items).slice(0, 8);
 }
 function gameBalloons(){
@@ -540,6 +564,14 @@ function reveal(st){
     $('#rv-go', ov).addEventListener('click', () => { Overlay.close(); res(); });
   });
 }
+function reviewDone(){
+  return new Promise(res => {
+    Sfx.fanfare(); confetti(80);
+    Voice.speak(`Bravo ${prof().name} ! Tu as corrigé toutes tes erreurs.`);
+    const ov = Overlay.open(`<div class="ov-box"><div class="medal">${ico('star', 'fill')}</div><p class="ov-k">Révision terminée</p><p class="ov-t">Plus d’erreurs à revoir !</p><button class="btn sun" id="rd-go">Retour aux étapes ${ico('next')}</button></div>`);
+    $('#rd-go', ov).addEventListener('click', () => { Overlay.close(); show('map'); res(); });
+  });
+}
 function stageDone(st){
   return new Promise(res => {
     const i = C.STAGES.indexOf(st), nxt = C.STAGES[i + 1];
@@ -562,6 +594,24 @@ function holdGate(btn){
   btn.addEventListener('contextmenu', e => e.preventDefault());
   btn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openParents(); } });
 }
+function itemLabel(it){ const k = kindOf(it); return k === 'letter' ? it.t.toUpperCase() + it.t : k === 'syl' ? it.t : it.words.slice(0, 3).join(' ') + '…'; }
+function resultsHTML(p){
+  const rev = toRevise(p).length;
+  let ok = 0, ko = 0; Object.values(p.items).forEach(r => { ok += r.ok; ko += r.ko; });
+  const blocks = C.STAGES.map((st, i) => {
+    const seen = st.items.filter(it => p.items[it.id]);
+    if (!seen.length) return '';
+    const w = seen.filter(it => weak(it, p));
+    const order = w.concat(seen.filter(it => !weak(it, p)));
+    return `<details ${w.length ? 'open' : ''}><summary>Étape ${i + 1} · ${esc(st.title)}${w.length ? ` · <span class="bad-n">${w.length} à revoir</span>` : ''}</summary><div class="chips">${order.map(it => {
+      const r = p.items[it.id], cls = weak(it, p) ? 'bad' : mastered(it) ? 'good' : '';
+      return `<span class="chip ${cls}"><b>${esc(itemLabel(it))}</b> ${int(r.ok)} juste${r.ok > 1 ? 's' : ''} · ${int(r.ko)} erreur${r.ko > 1 ? 's' : ''}</span>`; }).join('')}</div></details>`;
+  }).join('');
+  return `<div><h3>Résultats</h3><p class="note" style="margin-top:0">${ok} réponse${ok > 1 ? 's' : ''} juste${ok > 1 ? 's' : ''} · ${ko} erreur${ko > 1 ? 's' : ''} · <b>${rev}</b> élément${rev > 1 ? 's' : ''} à retravailler</p>
+    ${rev ? `<button class="btn sun" id="pp-rev" style="margin:10px 0 4px">Lancer la révision des erreurs (${rev})</button>` : ''}
+    ${blocks || '<p class="note">Pas encore de réponses enregistrées.</p>'}
+    <p class="note"><span class="chip bad">orange</span> à retravailler · <span class="chip good">vert</span> acquis</p></div>`;
+}
 function openParents(){
   const p = prof(); if (!p) return;
   Listen.abort(); Voice.cancel();
@@ -573,6 +623,8 @@ function openParents(){
     <h2>Espace parents · ${esc(p.name)}</h2>
     <div class="stats"><div><b>${int(p.points)}</b><span>bonnes réponses</span></div><div><b>${p.stickers.length}</b><span>autocollants</span></div><div><b>${done} / ${C.STAGES.length}</b><span>étapes réussies</span></div></div>
     <div><h3>Qui vérifie la lecture ?</h3><div class="seg" data-k="mode"><button data-v="auto">Le micro</button><button data-v="parent">Un adulte</button></div><p class="note">${status}</p></div>
+    <div><h3>Pour les lettres, l’enfant dit</h3><div class="seg" data-k="say"><button data-v="seul">Le nom seul</button><button data-v="lettre">« La lettre… »</button></div><p class="note">Si le navigateur ne comprend pas une lettre dite seule, l’appli passe d’elle-même à « la lettre… » sur cet appareil.</p></div>
+    ${resultsHTML(p)}
     <div><h3>Les lettres s’affichent</h3><div class="seg" data-k="forms"><button data-v="all">Les 3 écritures</button><button data-v="one">Une au hasard</button></div><p class="note">« Une au hasard » montre seulement la capitale, la minuscule ou la cursive : plus difficile.</p></div>
     <div><h3>Vitesse de la voix</h3><div class="rng"><input type="range" id="pp-rate" min="0.6" max="1.1" step="0.05" value="${Number(p.set.rate) || 0.85}" aria-label="Vitesse de la voix"><button class="btn line" id="pp-test">${ico('spk')} Tester</button></div></div>
     <div><h3>Étapes</h3><label class="chk"><input type="checkbox" id="pp-all" ${p.unlockAll ? 'checked' : ''}> Ouvrir toutes les étapes</label><p class="note">Utile si l’enfant connaît déjà ses lettres.</p></div>
@@ -590,6 +642,7 @@ function openParents(){
     if (seg) { p.set[seg.dataset.k] = b.dataset.v; Store.save(); sync(); return; }
     if (b.id === 'pp-test') { Sfx.ensure(); Voice.speak('Bonjour ! Je lis : bé, a, ba.'); }
     if (b.id === 'pp-close') close();
+    if (b.id === 'pp-rev') { Overlay.close(); openStage('rev'); return; }
     if (b.id === 'pp-reset') {
       if (!armR) { armR = true; b.textContent = 'Confirmer la remise à zéro'; return; }
       Object.assign(p, {items: {}, points: 0, since: 0, rewards: 0, stickers: [], gold: 0, done: {}, cur: C.STAGES[0].id}); Store.save(); Overlay.close(); show('map'); toast('Progression remise à zéro.');
@@ -629,6 +682,7 @@ $('#a-back').addEventListener('click', () => show('map'));
 $('#p-back').addEventListener('click', () => show('map'));
 $('#path').addEventListener('click', e => {
   const b = e.target.closest('[data-st]'); if (!b) return;
+  if (b.dataset.st === 'rev') { openStage('rev'); return; }
   const i = C.STAGES.findIndex(s => s.id === b.dataset.st);
   if (!unlocked(i)) { toast('Réussis d’abord l’étape d’avant pour ouvrir celle-ci.'); return; }
   openStage(b.dataset.st);
@@ -642,7 +696,7 @@ $('#ctrl').addEventListener('click', e => {
   else if (b.id === 'b-fix') fixMiss();
   else if (b.id === 'b-manual') { P.manual = true; renderCtrl(); }
   else if (b.id === 'b-q') Voice.speak(P.cur.q);
-  else if (b.id === 'b-next') { Voice.cancel(); if (P.phase === 'ko' && P.stage.kind === 'sent') toQuestion(); else nextItem(); }
+  else if (b.id === 'b-next') { Voice.cancel(); if (P.phase === 'ko' && K() === 'sent') toQuestion(); else nextItem(); }
   else if (b.classList.contains('opt')) answer(+b.dataset.i);
 });
 $$('.gear').forEach(holdGate);
