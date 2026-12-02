@@ -9,6 +9,13 @@ Application d’apprentissage des lettres et de préparation à la lecture : une
 - L'enfant lit à voix haute : **si c'est juste**, la carte devient verte. **Sinon**, la bonne prononciation est lue et la carte revient un peu plus tard.
 - **Toutes les 10 bonnes réponses**, une surprise (feu d'artifice, ballons à éclater ou memory), puis un autocollant pour l'album.
 - **Niveau 3, les nombres** : de 0 à 9, de 10 à 20, les dizaines, jusqu'à 99 (25, 35, 54, avec les pièges 70 et 90), les centaines, puis les milliers.
+- **Calcul**, rangé par opération, du plus facile au plus difficile :
+  - *Additions* : jusqu'à 5, jusqu'à 10, les doubles, jusqu'à 20 sans retenue, passer la dizaine, deux chiffres sans puis avec retenue, les centaines.
+  - *Soustractions* : jusqu'à 5, jusqu'à 10, jusqu'à 20 sans retenue, passer la dizaine, deux chiffres sans puis avec retenue.
+  - *Multiplications* : tables de 2 et de 10, de 5, de 3 et 4, de 6 et 7, de 8 et 9, puis deux chiffres par un chiffre.
+  - *Divisions* (toujours sans reste) : par 2, par 5 et 10, par 3 et 4, par 6 à 9.
+  L'enfant tape le résultat au pavé de chiffres (*Je calcule*) ou le dit à voix haute (*Je dis le résultat*). Le bouton haut-parleur lit l'opération.
+- La carte des étapes a trois onglets : **Lire**, **Nombres**, **Calcul**.
 - **Deux façons de jouer chaque étape** :
   - *Je lis* : l'enfant lit à voix haute, le micro (ou un adulte) vérifie.
   - *J'écoute et je trouve* : l'appli dit une lettre, une syllabe ou un nombre, et l'enfant le touche sur l'alphabet (de A à Z ou rangé comme un clavier AZERTY), le choisit parmi quatre syllabes, ou tape le nombre sur un pavé de chiffres. Un clavier branché marche aussi. Pas besoin de micro.

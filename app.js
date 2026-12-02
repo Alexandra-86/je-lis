@@ -10,10 +10,10 @@ const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: 
 const PRAISE = ['Bravo !', 'Super !', 'Génial !', 'Bien joué !', 'Excellent !', 'Trop fort !'];
 const sayLettre = () => { const p = prof(); return !!p && p.set.say === 'lettre'; };
 const PROMPT = k => k === 'letter' ? (sayLettre() ? 'Appuie, puis dis : « la lettre… » et son nom' : 'Appuie, puis dis le nom de la lettre')
-  : k === 'syl' ? 'Appuie, puis lis la syllabe deux fois' : k === 'num' ? 'Appuie, puis lis le nombre' : 'Appuie, puis lis la phrase à voix haute';
-const HINT = {letter:'Essaie en disant : « la lettre… » puis son nom.', syl:'Lis la syllabe deux fois, bien fort.', sent:'Lis la phrase un peu plus fort.', num:'Essaie en disant : « le nombre… » puis le nombre.'};
-const ADULT = {letter:'Dis le nom de la lettre', syl:'Lis la syllabe', sent:'Lis la phrase à voix haute', num:'Lis le nombre'};
-const KINDN = {letter:['lettre','lettres'], syl:['syllabe','syllabes'], sent:['phrase','phrases'], num:['nombre','nombres']};
+  : k === 'syl' ? 'Appuie, puis lis la syllabe deux fois' : k === 'num' ? 'Appuie, puis lis le nombre' : k === 'op' ? 'Appuie, puis dis le résultat' : 'Appuie, puis lis la phrase à voix haute';
+const HINT = {letter:'Essaie en disant : « la lettre… » puis son nom.', syl:'Lis la syllabe deux fois, bien fort.', sent:'Lis la phrase un peu plus fort.', num:'Essaie en disant : « le nombre… » puis le nombre.', op:'Dis seulement le résultat, bien fort.'};
+const ADULT = {letter:'Dis le nom de la lettre', syl:'Lis la syllabe', sent:'Lis la phrase à voix haute', num:'Lis le nombre', op:'Dis le résultat'};
+const KINDN = {letter:['lettre','lettres'], syl:['syllabe','syllabes'], sent:['phrase','phrases'], num:['nombre','nombres'], op:['opération','opérations']};
 
 /* ---------- Mémoire locale ---------- */
 const Store = {
@@ -47,7 +47,7 @@ function sanitizeProfile(p){
     points: int(p.points), since: int(p.since, 1000), rewards: int(p.rewards), gold: int(p.gold),
     stickers: Array.isArray(p.stickers) ? STICKER_E.filter(e => p.stickers.includes(e)) : [],
     done, unlockAll: p.unlockAll === true, cur: STAGE_IDS.includes(p.cur) ? p.cur : STAGE_IDS[0],
-    set: {mode: set.mode === 'parent' ? 'parent' : 'auto', forms: set.forms === 'one' ? 'one' : 'all', rate: rate >= 0.6 && rate <= 1.1 ? rate : 0.85, say: set.say === 'lettre' ? 'lettre' : 'seul', layout: set.layout === 'azerty' ? 'azerty' : 'abc'}
+    set: {mode: set.mode === 'parent' ? 'parent' : 'auto', forms: set.forms === 'one' ? 'one' : 'all', rate: rate >= 0.6 && rate <= 1.1 ? rate : 0.85, say: set.say === 'lettre' ? 'lettre' : 'seul', layout: set.layout === 'azerty' ? 'azerty' : 'abc'}, tab: ['lire', 'num', 'calc'].includes(p.tab) ? p.tab : 'lire'
   };
 }
 const prof = () => Store.d.profiles.find(p => p.id === Store.d.cur);
@@ -240,7 +240,11 @@ function show(name){
 }
 
 /* ---------- Modèle : chaque élément se travaille dans deux sens ---------- */
-const LEVELS = {1: 'Lettres et syllabes', 2: 'Petites phrases', 3: 'Les nombres'};
+const LEVELS = {1: ['Niveau 1', 'Lettres et syllabes'], 2: ['Niveau 2', 'Petites phrases'], 3: ['Niveau 3', 'Les nombres'],
+                4: ['Calcul', 'Additions'], 5: ['Calcul', 'Soustractions'], 6: ['Calcul', 'Multiplications'], 7: ['Calcul', 'Divisions']};
+const DOMAIN = lvl => lvl <= 2 ? 'lire' : lvl === 3 ? 'num' : 'calc';
+const TRACK_END = {lire: 'Tu as réussi toutes les étapes. Tu sais lire !', num: 'Tu connais les nombres jusqu’à 9 999 !', add: 'Tu es un champion des additions !',
+                   sub: 'Tu es un champion des soustractions !', mul: 'Tu connais tes tables de multiplication !', div: 'Tu es un champion des divisions !'};
 const AZERTY = ['azertyuiop', 'qsdfghjklm', 'wxcvbn'];
 const INFO = new Map(); C.STAGES.forEach((st, i) => st.items.forEach(it => INFO.set(it.id, {it, st, i})));
 const SYLSAY = {}; INFO.forEach(({it, st}) => { if (st.kind === 'syl') SYLSAY[it.t] = it.say; });
@@ -250,7 +254,7 @@ const keyOf = (it, mode) => (mode === 'find' ? 'T:' : '') + it.id;
 function fromKey(k){ const f = k.slice(0, 2) === 'T:', inf = INFO.get(f ? k.slice(2) : k); return inf ? {it: inf.it, mode: f ? 'find' : 'read'} : null; }
 const canFind = st => st.kind !== 'sent';
 const stNum = st => C.STAGES.filter(s => s.track === st.track).indexOf(st) + 1;
-const stLabel = st => (st.track === 'num' ? 'Nombres, étape ' : 'Étape ') + stNum(st);
+const stLabel = st => ({num: 'Nombres, étape ', add: 'Additions, étape ', sub: 'Soustractions, étape ', mul: 'Multiplications, étape ', div: 'Divisions, étape '}[st.track] || 'Étape ') + stNum(st);
 function mastered(it, mode){ const r = prof().items[keyOf(it, mode || 'read')]; return !!r && r.ok >= INFO.get(it.id).st.need && r.last === 1; }
 /* à retravailler : au moins une erreur, et pas encore plus de réussites que d'erreurs (ou raté la dernière fois) */
 function weakKey(k, p){ const r = (p || prof()).items[k]; return !!r && r.ko > 0 && (r.last === 0 || r.ko >= r.ok); }
@@ -287,29 +291,30 @@ function renderMap(){
   $('#m-who').innerHTML = `<span class="av">${esc(p.av)}</span><span>${esc(p.name)}</span>`;
   $('#m-pts').textContent = p.points; $('#m-albn').textContent = p.stickers.length;
   let h = '', lvl = 0;
-  const nRev = toRevise(p).length;
+  const nRev = toRevise(p).length, tab = p.tab || 'lire';
+  $$('#m-tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
   if (nRev) h += `<button class="node rev cur" data-st="rev"><span class="disc" style="background:var(--try)">${nRev}</span>
       <span><span class="nk">Pour progresser</span><span class="nn">Révision des erreurs</span><span class="nc">${nRev} ${nRev > 1 ? 'éléments' : 'élément'} à retravailler</span></span></button>`;
   C.STAGES.forEach((st, i) => {
-    if (st.lvl !== lvl) { lvl = st.lvl; h += `<h2 class="lvl"><span>Niveau ${lvl}</span>${LEVELS[lvl]}</h2>`; }
+    if (DOMAIN(st.lvl) !== tab) return;
+    if (st.lvl !== lvl) { lvl = st.lvl; h += `<h2 class="lvl"><span>${LEVELS[lvl][0]}</span>${LEVELS[lvl][1]}</h2>`; }
     const open = unlocked(i), tot = st.items.length, done = !!p.done[st.id];
     const meter = (lab, m) => `<span>${lab}</span><span class="meter"><i style="width:${Math.round(m / tot * 100)}%"></i></span><span>${m}/${tot}</span>`;
     const mR = st.items.filter(it => mastered(it, 'read')).length, mF = canFind(st) ? st.items.filter(it => mastered(it, 'find')).length : 0;
     h += `<button class="node ${i % 2 ? 'r' : 'l'} ${open ? '' : 'locked'} ${done ? 'done' : ''} ${p.cur === st.id && open && !nRev ? 'cur' : ''}" data-st="${st.id}">
       <span class="disc">${open ? esc(st.badge) : ico('lock')}</span>
       <span><span class="nk">Étape ${stNum(st)}${done ? ' · réussie' : ''}</span><span class="nn">${esc(st.title)}</span>
-      <span class="meters">${meter('Lire', mR)}${canFind(st) ? meter('Trouver', mF) : ''}</span></span></button>`;
+      <span class="meters">${st.kind === 'op' ? meter('Calculer', mF) + meter('Dire', mR) : meter('Lire', mR) + (canFind(st) ? meter('Trouver', mF) : '')}</span></span></button>`;
   });
   $('#path').innerHTML = h;
 }
 function chooseMode(st){
   if (!canFind(st)) { openStage(st.id, 'read'); return; }
-  const num = st.kind === 'num';
+  const num = st.kind === 'num', op = st.kind === 'op';
+  const read = `<button data-m="read">${ico('mic')}<b>${op ? 'Je dis le résultat' : 'Je lis'}</b><span>${op ? 'Je réponds à voix haute' : num ? 'Je dis le nombre à voix haute' : 'Je lis à voix haute'}</span></button>`;
+  const find = `<button data-m="find">${ico(op ? 'pad' : 'spk')}<b>${op ? 'Je calcule' : 'J’écoute et je trouve'}</b><span>${op ? 'Je tape le résultat' : num ? 'J’écris le nombre que j’entends' : 'Je touche ce que j’entends'}</span></button>`;
   const ov = Overlay.open(`<div class="ov-box"><p class="ov-k">${esc(stLabel(st))}</p><p class="ov-t">${esc(st.title)}</p>
-    <div class="choose">
-      <button data-m="read">${ico('mic')}<b>Je lis</b><span>${num ? 'Je dis le nombre à voix haute' : 'Je lis à voix haute'}</span></button>
-      <button data-m="find">${ico('spk')}<b>J’écoute et je trouve</b><span>${num ? 'J’écris le nombre que j’entends' : 'Je touche ce que j’entends'}</span></button>
-    </div><button class="link" data-m="" style="color:#4a5275">Annuler</button></div>`);
+    <div class="choose">${op ? find + read : read + find}</div><button class="link" data-m="" style="color:#4a5275">Annuler</button></div>`);
   ov.addEventListener('click', e => {
     const b = e.target.closest('[data-m]'); if (!b && e.target !== ov) return;
     Overlay.close(); if (b && b.dataset.m) openStage(st.id, b.dataset.m);
@@ -330,7 +335,7 @@ const P = {stage: null, mode: 'read', queue: [], key: null, cur: null, cm: 'read
 function openStage(id, mode){
   const p = prof();
   if (id === 'rev') { REVIEW.items = toRevise(p); if (!REVIEW.items.length) { toast('Aucune erreur à revoir pour l’instant.'); return; } }
-  else { p.cur = id; Store.save(); }
+  else { p.cur = id; p.tab = DOMAIN(C.STAGES.find(x => x.id === id).lvl); Store.save(); }
   P.stage = null; show('play');
   P.stage = id === 'rev' ? REVIEW : C.STAGES.find(s => s.id === id);
   P.mode = id === 'rev' ? 'mix' : (mode === 'find' && canFind(P.stage) ? 'find' : 'read');
@@ -388,11 +393,15 @@ function cardHTML(it){
   }
   if (k === 'syl') return `<div class="syl"><span class="print">${markHTML(it.m)}</span><span class="script">${esc(it.t)}</span></div>`;
   if (k === 'num') return `<div class="num print ${it.n >= 1000 ? 'long4' : ''}">${esc(it.t)}</div>`;
+  if (k === 'op') return `<div class="opx print ${it.t.length > 9 ? 'long' : ''}">${esc(it.t)} = <span class="res-n">${P.cm === 'read' && P.phase === 'ask' || P.phase === 'listen' ? '?' : esc(groupDigits(String(it.n)))}</span></div>`;
   return `<p class="sent">${it.words.map((w, i) => `<span class="w" data-i="${i}">${esc(w)}</span>`).join(' ')}</p>`;
 }
 const groupDigits = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 function findCardHTML(){
-  const num = kindOf(P.cur) === 'num';
+  const it = P.cur;
+  if (kindOf(it) === 'op') return `<div class="opx print ${it.t.length > 9 ? 'long' : ''}">${esc(it.t)} = <span class="typed-op" id="typed">${P.typed ? esc(groupDigits(P.typed)) : '?'}</span></div>
+    <button class="icon-btn spk-op" id="b-say" aria-label="Écouter l’opération">${ico('spk')}</button>`;
+  const num = kindOf(it) === 'num';
   return `<div class="find-q"><button class="big-spk" id="b-say" aria-label="Réécouter">${ico('spk')}</button>
     <div class="typed print" id="typed">${num && P.typed ? esc(groupDigits(P.typed)) : '?'}</div></div>`;
 }
@@ -403,8 +412,8 @@ function renderStars(){
 }
 function renderPlay(){
   const st = P.stage, it = P.cur, inf = INFO.get(it.id);
-  $('#p-sub').textContent = st.review ? 'Pour progresser' : `Niveau ${st.lvl} · Étape ${stNum(st)}`;
-  $('#p-title').textContent = st.title + (!st.review && P.cm === 'find' ? ' · j’écoute' : '');
+  $('#p-sub').textContent = st.review ? 'Pour progresser' : `${st.lvl <= 3 ? LEVELS[st.lvl][0] : LEVELS[st.lvl][1]} · Étape ${stNum(st)}`;
+  $('#p-title').textContent = st.title + (!st.review && P.cm === 'find' && st.kind !== 'op' ? ' · j’écoute' : '');
   renderStars();
   const card = $('#card');
   card.className = 'card page ' + K() + (inf.st.long ? ' long' : '') + (P.cm === 'find' ? ' findm' : '');
@@ -444,7 +453,7 @@ function renderCtrl(){
   }
   box.innerHTML = h;
 }
-const matches = (it, cands) => kindOf(it) === 'num' ? C.matchNumber(it, cands) : C.matchItem(it, cands);
+const matches = (it, cands) => { const k = kindOf(it); return k === 'num' ? C.matchNumber(it, cands) : k === 'op' ? C.matchOp(it, cands) : C.matchItem(it, cands); };
 function onMic(){
   if (P.phase === 'listen') { Listen.stop(); return; }
   if (P.phase !== 'ask' || P.busy || P.cm !== 'read') return;
@@ -452,7 +461,7 @@ function onMic(){
   const it = P.cur, long = K() === 'sent';
   P.phase = 'listen'; renderCtrl(); setHeard(''); if (long) paintHits([]);
   Listen.start({
-    long, wait: (K() === 'letter' && sayLettre()) || K() === 'num' ? 1500 : 1100,
+    long, wait: (K() === 'letter' && sayLettre()) || K() === 'num' || K() === 'op' ? 1500 : 1100,
     onLive: txt => {
       if (P.cur !== it || P.phase !== 'listen') return;
       setHeard(txt ? `« ${txt} »` : '');
@@ -493,6 +502,7 @@ function good(){
   Store.save(); Sfx.ok(); renderStars();
   const card = $('#card'); card.classList.remove('ko'); card.classList.add('ok');
   P.phase = 'ok'; renderCtrl();
+  if (K() === 'op') { const r = $('#card .res-n'); if (r) r.textContent = groupDigits(String(it.n)); }
   if (K() === 'sent') { paintHits(it.words.map(() => true)); setTimeout(() => { if (P.stage && P.cur === it && P.phase === 'ok') toQuestion(); }, 900); }
   else setTimeout(() => { if (P.stage && P.cur === it && P.phase === 'ok') nextItem(); }, 1100);
 }
@@ -502,12 +512,13 @@ function bad(){
   P.miss = P.key; Store.save(); Sfx.miss();
   $('#card').classList.add('ko'); $('#card .res').innerHTML = ico('again');
   P.phase = 'ko'; renderCtrl();
+  if (K() === 'op') { const r = $('#card .res-n'); if (r) r.textContent = groupDigits(String(it.n)); }
   setTimeout(() => { if (P.stage && P.cur === it && P.phase === 'ko') sayCorrect(); }, 350);
 }
 function sayCorrect(){
   const it = P.cur; if (!it) return; const k = K();
   if (P.cm === 'find') return Voice.speak(targetPhrase());
-  Voice.speak(k === 'sent' ? it.t : k === 'num' ? `${it.say}.` : k === 'letter' && sayLettre() ? `La lettre ${it.say}.` : `${it.say}… ${it.say}.`);
+  Voice.speak(k === 'sent' ? it.t : k === 'num' ? `${it.say}.` : k === 'op' ? `${it.say} égale ${C.numWords(it.n)}.` : k === 'letter' && sayLettre() ? `La lettre ${it.say}.` : `${it.say}… ${it.say}.`);
 }
 function fixMiss(){
   if (P.miss !== P.key) return;
@@ -533,17 +544,17 @@ function answer(i){
 /* ----- J'écoute et je trouve : l'appli dit, l'enfant touche ou tape ----- */
 function targetPhrase(){
   const it = P.cur, k = kindOf(it);
-  return k === 'letter' ? `La lettre ${it.say}.` : k === 'syl' ? `${it.say}.` : `${it.say}.`;
+  return k === 'letter' ? `La lettre ${it.say}.` : k === 'op' ? `${it.say} égale ${C.numWords(it.n)}.` : `${it.say}.`;
 }
 function sayFind(){
   const it = P.cur; if (!it) return; const k = kindOf(it);
-  Voice.speak(k === 'letter' ? `Trouve la lettre… ${it.say}.` : k === 'syl' ? `Trouve… ${it.say}.` : `Écris ${it.n < 10 ? 'le chiffre' : 'le nombre'}… ${it.say}.`);
+  Voice.speak(k === 'letter' ? `Trouve la lettre… ${it.say}.` : k === 'syl' ? `Trouve… ${it.say}.` : k === 'op' ? `Combien font ${it.say} ?` : `Écris ${it.n < 10 ? 'le chiffre' : 'le nombre'}… ${it.say}.`);
 }
 function nameOf(v){
   const k = K();
   if (k === 'letter') return 'la lettre ' + (C.LETTERS[v] || v);
   if (k === 'syl') return SYLSAY[v] || v;
-  return /^\d+$/.test(v) ? C.numWords(+v) : v;
+  return /^\d+$/.test(v) ? C.numWords(+v) : v;   /* nombres et résultats */
 }
 function findChoices(){
   if (P.choices) return P.choices;
@@ -558,7 +569,8 @@ function findChoices(){
   } else P.choices = {type: 'pad'};
   return P.choices;
 }
-const isRight = v => kindOf(P.cur) === 'num' ? String(v) === String(P.cur.n) : v === P.cur.t;
+const isNumeric = it => ['num', 'op'].includes(kindOf(it));
+const isRight = v => isNumeric(P.cur) ? String(v) === String(P.cur.n) : v === P.cur.t;
 function tileState(v){ if (P.phase === 'ask') return ''; return isRight(v) ? 'right' : v === P.pickv ? 'wrong' : 'dim'; }
 function tileLetter(l){
   const f = P.form, inner = f === 'up' ? esc(l.toUpperCase()) : (f === 'low' || f === 'cur') ? esc(l) : `${esc(l.toUpperCase())}<span class="tl">${esc(l)}</span>`;
@@ -566,8 +578,8 @@ function tileLetter(l){
 }
 function renderFindCtrl(){
   const box = $('#ctrl'), ch = findChoices(), k = K();
-  let h = P.phase === 'ok' ? `<p class="lab big">${pick(PRAISE)}</p>`
-    : `<p class="lab">${k === 'num' ? 'Écris le nombre que tu entends' : k === 'syl' ? 'Touche la syllabe que tu entends' : 'Touche la lettre que tu entends'}</p>`;
+  let h = P.phase === 'ok' ? `<p class="lab big">${pick(PRAISE)}</p>` : P.phase === 'ko' ? ''
+    : `<p class="lab">${k === 'op' ? 'Calcule, tape le résultat, puis appuie sur la coche' : k === 'num' ? 'Écris le nombre que tu entends' : k === 'syl' ? 'Touche la syllabe que tu entends' : 'Touche la lettre que tu entends'}</p>`;
   if (ch.type === 'letters') {
     h += ch.list ? `<div class="tiles ${ch.list.length <= 6 ? 'vow' : ''}">${ch.list.map(tileLetter).join('')}</div>`
       : `<div class="kb">${AZERTY.map(r => `<div class="r">${r.split('').map(tileLetter).join('')}</div>`).join('')}</div>`;
@@ -577,7 +589,7 @@ function renderFindCtrl(){
     h += `<div class="pad">${['1','2','3','4','5','6','7','8','9','del','0','ok'].map(x => x === 'del' ? `<button class="tile" data-k="del" aria-label="Effacer">${ico('del')}</button>`
       : x === 'ok' ? `<button class="tile ok" data-k="ok" aria-label="Valider">${ico('check')}</button>` : `<button class="tile" data-k="${x}">${x}</button>`).join('')}</div>`;
   }
-  if (P.phase === 'ko') h += `<p class="lab">Ce n’est pas ça. Écoute bien, ça reviendra bientôt.</p><div class="row"><button class="btn" id="b-hear">${ico('spk')} Réécouter</button><button class="btn sun" id="b-next">Suivant ${ico('next')}</button></div>`;
+  if (P.phase === 'ko') h += `<p class="lab">${k === 'op' ? `Ce n’est pas ça : ${esc(P.cur.t)} = ${esc(groupDigits(String(P.cur.n)))}. Ça reviendra bientôt.` : 'Ce n’est pas ça. Écoute bien, ça reviendra bientôt.'}</p><div class="row"><button class="btn" id="b-hear">${ico('spk')} Réécouter</button><button class="btn sun" id="b-next">Suivant ${ico('next')}</button></div>`;
   box.innerHTML = h;
   if (P.phase !== 'ask') $$('#ctrl .tile').forEach(b => { b.disabled = true; });
 }
@@ -600,13 +612,13 @@ function answerFind(v){
   }
 }
 function padKey(x){
-  if (P.phase !== 'ask' || P.cm !== 'find' || K() !== 'num') return;
-  const target = String(P.cur.n);
+  if (P.phase !== 'ask' || P.cm !== 'find' || !isNumeric(P.cur)) return;
+  const target = String(P.cur.n), op = K() === 'op';
   if (x === 'del') P.typed = P.typed.slice(0, -1);
   else if (x === 'ok') { if (P.typed) answerFind(P.typed.replace(/^0+(?=\d)/, '')); return; }
-  else if (P.typed.length < target.length) P.typed += x;
+  else if (P.typed.length < (op ? 6 : target.length)) P.typed += x;
   const t = $('#typed'); if (t) t.textContent = P.typed ? groupDigits(P.typed) : '?';
-  if (P.typed.length >= target.length) setTimeout(() => answerFind(P.typed.replace(/^0+(?=\d)/, '')), 250);
+  if (!op && P.typed.length >= target.length) setTimeout(() => answerFind(P.typed.replace(/^0+(?=\d)/, '')), 250);   /* calcul : l'enfant valide lui-même */
 }
 
 /* ---------- Récompenses ---------- */
@@ -653,7 +665,7 @@ function gameFire(){
   });
 }
 function balloonLabels(){
-  const st = P.stage && !P.stage.review && P.stage.kind !== 'sent' ? P.stage : C.STAGES[3];
+  const st = P.stage && !P.stage.review && !['sent', 'op'].includes(P.stage.kind) ? P.stage : C.STAGES.find(s => s.id === (P.stage && P.stage.kind === 'op' ? 'n2' : 'syl1'));
   return C.shuffle(st.items).slice(0, 8);
 }
 function gameBalloons(){
@@ -718,7 +730,7 @@ function stageDone(st){
     Sfx.fanfare(); confetti(90);
     Voice.speak(`Bravo ${prof().name} ! Tu as réussi l’étape ${stNum(st)}.`);
     const ov = Overlay.open(`<div class="ov-box"><div class="medal">${ico('star', 'fill')}</div><p class="ov-k">${esc(stLabel(st))} réussie</p><p class="ov-t">${esc(st.title)}</p>
-      <p>${nxt ? `L’étape suivante est ouverte : ${esc(nxt.title)}.` : st.track === 'num' ? 'Tu connais les nombres jusqu’à 9 999 !' : 'Tu as réussi toutes les étapes. Tu sais lire !'}</p>
+      <p>${nxt ? `L’étape suivante est ouverte : ${esc(nxt.title)}.` : TRACK_END[st.track] || 'Bravo !'}</p>
       <div class="row">${nxt ? `<button class="btn sun" data-go="${nxt.id}">Étape suivante ${ico('next')}</button>` : ''}<button class="btn ink" data-go="">Continuer ici</button></div></div>`);
     ov.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; Overlay.close(); res(b.dataset.go || null); });
   });
@@ -737,7 +749,7 @@ function holdGate(btn){
 function itemLabel(it){ const k = kindOf(it); return k === 'letter' ? it.t.toUpperCase() + it.t : k === 'sent' ? it.words.slice(0, 3).join(' ') + '…' : it.t; }
 function chip(it, m, p){
   const k = keyOf(it, m), r = p.items[k], bad = weakKey(k, p), cls = bad ? 'bad' : mastered(it, m) ? 'good' : '';
-  const note = bad && r.h ? ` · ${m === 'find' ? 'a choisi' : 'entendu'} « ${esc(r.h)} »` : '';
+  const note = bad && r.h ? ` · ${m === 'find' ? (kindOf(it) === 'op' ? 'a répondu' : 'a choisi') : 'entendu'} « ${esc(r.h)} »` : '';
   return `<span class="chip ${cls}"><b>${esc(itemLabel(it))}</b> ${int(r.ok)} juste${r.ok > 1 ? 's' : ''} · ${int(r.ko)} erreur${r.ko > 1 ? 's' : ''}${note}</span>`;
 }
 function resultsHTML(p){
@@ -750,7 +762,7 @@ function resultsHTML(p){
       if (!seen.length) return '';
       const w = seen.filter(it => weakKey(keyOf(it, m), p)); nw += w.length;
       const order = w.concat(seen.filter(it => !w.includes(it)));
-      return `<p class="mode-l">${m === 'read' ? 'Je lis' : 'J’écoute et je trouve'}</p><div class="chips">${order.map(it => chip(it, m, p)).join('')}</div>`;
+      return `<p class="mode-l">${st.kind === 'op' ? (m === 'read' ? 'Je dis le résultat' : 'Je calcule') : m === 'read' ? 'Je lis' : 'J’écoute et je trouve'}</p><div class="chips">${order.map(it => chip(it, m, p)).join('')}</div>`;
     }).join('');
     if (!rows) return '';
     return `<details ${nw ? 'open' : ''}><summary>${esc(stLabel(st))} · ${esc(st.title)}${nw ? ` · <span class="bad-n">${nw} à revoir</span>` : ''}</summary>${rows}</details>`;
@@ -831,6 +843,7 @@ $('#addform').addEventListener('submit', e => {
   show('map');
 });
 $('#m-who').addEventListener('click', () => show('home'));
+$('#m-tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; prof().tab = b.dataset.tab; Store.save(); renderMap(); });
 $('#m-alb').addEventListener('click', () => show('album'));
 $('#a-back').addEventListener('click', () => show('map'));
 $('#p-back').addEventListener('click', () => show('map'));
@@ -861,7 +874,7 @@ document.addEventListener('keydown', e => {
   if (e.target && /^(input|textarea)$/i.test(e.target.tagName)) return;
   const k = K(), key = (e.key || '').toLowerCase();
   if (k === 'letter' && /^[a-z]$/.test(key)) { e.preventDefault(); answerFind(key); }
-  else if (k === 'num') {
+  else if (k === 'num' || k === 'op') {
     if (/^[0-9]$/.test(key)) { e.preventDefault(); padKey(key); }
     else if (key === 'backspace') { e.preventDefault(); padKey('del'); }
     else if (key === 'enter') { e.preventDefault(); padKey('ok'); }

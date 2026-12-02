@@ -144,6 +144,31 @@ function matchNumber(it, cands){
   return false;
 }
 function mkNum(n){ return {id:'N:' + n, n:n, t:fmtNum(n), say:numWords(n)}; }
+/* ---------- Opérations ---------- */
+var OPS = {'+': {sign:'+', mot:'plus', f:function(a, b){ return a + b; }},
+           '-': {sign:'−', mot:'moins', f:function(a, b){ return a - b; }},
+           'x': {sign:'×', mot:'fois', f:function(a, b){ return a * b; }},
+           '/': {sign:'÷', mot:'divisé par', f:function(a, b){ return a / b; }}};
+function mkOp(a, op, b){
+  var o = OPS[op], n = o.f(a, b);
+  return {id:'O:' + a + op + b, a:a, b:b, op:op, n:n, t:fmtNum(a) + ' ' + o.sign + ' ' + fmtNum(b), say:numWords(a) + ' ' + o.mot + ' ' + numWords(b)};
+}
+function ops(op, pairs){ return pairs.map(function(p){ return mkOp(p[0], op, p[1]); }); }
+function table(t, op){   /* table de t, de ×2 à ×10, l'ordre des facteurs varie */
+  var r = []; for (var k = 2; k <= 10; k++) r.push(op === 'x' ? (k % 2 ? mkOp(k, 'x', t) : mkOp(t, 'x', k)) : mkOp(t * k, '/', t)); return r;
+}
+/* Pour une opération, seul le résultat compte : « sept plus cinq égale douze » → on garde ce qui suit « égale » */
+function matchOp(it, cands){
+  var c2 = [];
+  cands.forEach(function(raw){
+    var c = plain(raw); if (!c) return;
+    c2.push(c);
+    var parts = c.split(/\b(?:egale?s?|egal|font|fait|ca fait)\b/);
+    if (parts.length > 1) c2.push(parts[parts.length - 1]);
+  });
+  return matchNumber(it, c2.filter(function(x){ return !/\b(plus|moins|fois|divise)\b/.test(x); }).concat(
+    c2.map(function(x){ var m = x.match(/(\d+)\s*$/); return m ? m[1] : ''; }).filter(Boolean)));
+}
 function range(a, b){ var r = []; for (var i = a; i <= b; i++) r.push(i); return r; }
 
 /* ---------- Contenu ---------- */
@@ -230,8 +255,39 @@ var STAGES = [
   {id:'n3', track:'num', lvl:3, kind:'num', title:'Les dizaines', badge:'20 30', need:2, items:[20,30,40,50,60,70,80,90].map(mkNum)},
   {id:'n4', track:'num', lvl:3, kind:'num', title:'Jusqu’à 99', badge:'25 54', need:2, items:[21,25,32,35,38,43,47,54,56,61,64,69,71,72,77,80,81,84,88,91,93,95,97,99].map(mkNum)},
   {id:'n5', track:'num', lvl:3, kind:'num', title:'Les centaines', badge:'100 342', need:2, items:[100,101,110,200,205,250,300,342,400,480,500,607,700,815,900,999].map(mkNum)},
-  {id:'n6', track:'num', lvl:3, kind:'num', title:'Les milliers', badge:'1 000', need:2, items:[1000,1001,1100,1500,2000,2026,3400,4318,5000,6075,7800,8990,9999].map(mkNum)}
+  {id:'n6', track:'num', lvl:3, kind:'num', title:'Les milliers', badge:'1 000', need:2, items:[1000,1001,1100,1500,2000,2026,3400,4318,5000,6075,7800,8990,9999].map(mkNum)},
+  /* Additions */
+  {id:'a1', track:'add', lvl:4, kind:'op', title:'Jusqu’à 5', badge:'2+1', need:2, items:ops('+', [[1,1],[1,2],[2,1],[1,3],[3,1],[2,2],[1,4],[4,1],[2,3],[3,2]])},
+  {id:'a2', track:'add', lvl:4, kind:'op', title:'Jusqu’à 10', badge:'4+5', need:2, items:ops('+', [[4,2],[3,3],[5,1],[2,5],[4,3],[6,1],[5,3],[2,6],[4,4],[7,2],[3,6],[5,4],[8,1],[6,3],[5,5],[7,3],[2,8],[4,6]])},
+  {id:'a3', track:'add', lvl:4, kind:'op', title:'Les doubles', badge:'6+6', need:2, items:ops('+', [[1,1],[2,2],[3,3],[4,4],[5,5],[6,6],[7,7],[8,8],[9,9],[10,10]])},
+  {id:'a4', track:'add', lvl:4, kind:'op', title:'Jusqu’à 20, sans retenue', badge:'12+5', need:2, items:ops('+', [[10,3],[12,5],[11,7],[13,4],[14,2],[15,3],[16,2],[12,6],[11,8],[13,6],[10,9],[14,5]])},
+  {id:'a5', track:'add', lvl:4, kind:'op', title:'Passer la dizaine', badge:'8+5', need:2, items:ops('+', [[8,3],[9,4],[7,5],[8,6],[9,7],[7,6],[8,5],[9,3],[6,5],[7,8],[6,7],[9,6]])},
+  {id:'a6', track:'add', lvl:4, kind:'op', title:'Deux chiffres, sans retenue', badge:'34+25', need:2, items:ops('+', [[20,30],[34,25],[41,16],[52,37],[23,45],[60,25],[33,33],[71,18],[46,52],[15,24]])},
+  {id:'a7', track:'add', lvl:4, kind:'op', title:'Deux chiffres, avec retenue', badge:'38+47', need:2, items:ops('+', [[38,47],[29,16],[45,27],[56,38],[19,19],[67,25],[48,36],[27,58],[39,44],[75,17]])},
+  {id:'a8', track:'add', lvl:4, kind:'op', title:'Les centaines', badge:'345+120', need:2, items:ops('+', [[200,300],[150,200],[345,120],[230,415],[125,75],[480,250],[365,247],[199,201],[612,289],[450,550]])},
+  /* Soustractions */
+  {id:'s1', track:'sub', lvl:5, kind:'op', title:'Jusqu’à 5', badge:'4−1', need:2, items:ops('-', [[2,1],[3,1],[3,2],[4,1],[4,2],[4,3],[5,1],[5,2],[5,3],[5,4]])},
+  {id:'s2', track:'sub', lvl:5, kind:'op', title:'Jusqu’à 10', badge:'9−5', need:2, items:ops('-', [[6,2],[7,3],[8,4],[9,5],[10,5],[7,1],[8,6],[9,2],[10,3],[6,4],[10,7],[9,6],[8,3],[10,8]])},
+  {id:'s3', track:'sub', lvl:5, kind:'op', title:'Jusqu’à 20, sans retenue', badge:'17−5', need:2, items:ops('-', [[15,3],[17,5],[19,4],[16,6],[18,7],[14,2],[19,9],[13,3],[17,4],[20,10],[18,5],[16,4]])},
+  {id:'s4', track:'sub', lvl:5, kind:'op', title:'Passer la dizaine', badge:'13−6', need:2, items:ops('-', [[12,5],[13,6],[11,4],[14,7],[15,8],[12,9],[16,7],[13,8],[11,3],[17,9],[14,6],[15,7]])},
+  {id:'s5', track:'sub', lvl:5, kind:'op', title:'Deux chiffres, sans retenue', badge:'58−23', need:2, items:ops('-', [[58,23],[47,15],[69,34],[85,42],[76,51],[94,30],[38,17],[67,45],[50,20],[99,66]])},
+  {id:'s6', track:'sub', lvl:5, kind:'op', title:'Deux chiffres, avec retenue', badge:'52−27', need:2, items:ops('-', [[52,27],[43,18],[61,35],[70,26],[84,39],[93,47],[35,19],[66,28],[81,54],[100,37]])},
+  /* Multiplications */
+  {id:'m1', track:'mul', lvl:6, kind:'op', title:'Tables de 2 et de 10', badge:'2×3', need:2, items:table(2, 'x').concat(ops('x', [[10,2],[3,10],[10,5],[7,10],[10,9]]))},
+  {id:'m2', track:'mul', lvl:6, kind:'op', title:'Table de 5', badge:'5×4', need:2, items:table(5, 'x')},
+  {id:'m3', track:'mul', lvl:6, kind:'op', title:'Tables de 3 et de 4', badge:'3×4', need:2, items:table(3, 'x').concat(table(4, 'x'))},
+  {id:'m4', track:'mul', lvl:6, kind:'op', title:'Tables de 6 et de 7', badge:'6×7', need:2, items:table(6, 'x').concat(table(7, 'x'))},
+  {id:'m5', track:'mul', lvl:6, kind:'op', title:'Tables de 8 et de 9', badge:'8×9', need:2, items:table(8, 'x').concat(table(9, 'x'))},
+  {id:'m6', track:'mul', lvl:6, kind:'op', title:'Deux chiffres par un chiffre', badge:'23×3', need:2, items:ops('x', [[12,3],[21,4],[13,5],[24,2],[15,6],[32,3],[25,4],[18,5],[43,2],[16,7]])},
+  /* Divisions (toujours justes, sans reste) */
+  {id:'d1', track:'div', lvl:7, kind:'op', title:'Partager en 2', badge:'8÷2', need:2, items:table(2, '/')},
+  {id:'d2', track:'div', lvl:7, kind:'op', title:'Diviser par 5 et par 10', badge:'20÷5', need:2, items:table(5, '/').concat(ops('/', [[20,10],[40,10],[60,10],[80,10],[100,10]]))},
+  {id:'d3', track:'div', lvl:7, kind:'op', title:'Diviser par 3 et par 4', badge:'12÷3', need:2, items:table(3, '/').concat(table(4, '/'))},
+  {id:'d4', track:'div', lvl:7, kind:'op', title:'Diviser par 6, 7, 8 et 9', badge:'56÷7', need:2, items:ops('/', [[12,6],[30,6],[42,6],[54,6],[14,7],[35,7],[49,7],[63,7],[16,8],[40,8],[56,8],[72,8],[18,9],[45,9],[63,9],[81,9]])}
 ];
+
+/* une même opération ne figure qu'une fois par étape (3 × 4 est dans les tables de 3 et de 4) */
+STAGES.forEach(function(st){ var seen = {}; st.items = st.items.filter(function(it){ if (seen[it.id]) return false; seen[it.id] = 1; return true; }); });
 
 /* ---------- Correspondance ---------- */
 function expand(words){ return words.map(function(x){ return /^[a-z]$/.test(x) ? LETTERS[x] : x; }).join(' '); }
@@ -291,6 +347,6 @@ function shuffle(a){ a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var
 var STICKERS = [['🦊','le renard'],['🐼','le panda'],['🦁','le lion'],['🐸','la grenouille'],['🐙','la pieuvre'],['🦄','la licorne'],['🐢','la tortue'],['🦉','la chouette'],['🐬','le dauphin'],['🐝','l’abeille'],['🦋','le papillon'],['🐧','le manchot'],['🐨','le koala'],['🦒','la girafe'],['🐘','l’éléphant'],['🦓','le zèbre'],['🐳','la baleine'],['🦔','le hérisson'],['🐿️','l’écureuil'],['🦜','le perroquet'],['🐞','la coccinelle'],['🦩','le flamant rose'],['🐻','l’ours'],['🐰','le lapin'],['🐯','le tigre'],['🦦','la loutre'],['🐌','l’escargot'],['🦀','le crabe'],['🐠','le poisson'],['🦖','le dinosaure']];
 var AVATARS = ['🦊','🐼','🐸','🦁','🐰','🐻','🦄','🐯','🐙','🦉'];
 
-return {clean:clean, plain:plain, phonWord:phonWord, phonSpan:phonSpan, LETTERS:LETTERS, STAGES:STAGES, matchItem:matchItem, numWords:numWords, parseNum:parseNum, matchNumber:matchNumber,
+return {clean:clean, plain:plain, phonWord:phonWord, phonSpan:phonSpan, LETTERS:LETTERS, STAGES:STAGES, matchItem:matchItem, numWords:numWords, parseNum:parseNum, matchNumber:matchNumber, matchOp:matchOp,
         matchSentence:matchSentence, needHits:needHits, shuffle:shuffle, STICKERS:STICKERS, AVATARS:AVATARS};
 })();
