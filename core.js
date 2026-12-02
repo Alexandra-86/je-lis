@@ -93,12 +93,12 @@ function phonSpan(s){ return clean(s).split(' ').filter(Boolean).map(phonWord).j
 var LETTERS = {a:'a',b:'bé',c:'cé',d:'dé',e:'eu',f:'effe',g:'gé',h:'ache',i:'i',j:'ji',k:'ka',l:'elle',m:'emme',n:'enne',o:'o',p:'pé',q:'ku',r:'erre',s:'esse',t:'té',u:'u',v:'vé',w:'double vé',x:'ixe',y:'i grec',z:'zède'};
 var LETTER_ALTS = {
   a:['ah','ha','as','à'], b:['bee','bay','be','bébé'], c:['say','see','cest','ces','ses','sait','c est'], d:['day','dee','des','de'],
-  e:['euh','eu','heu'], f:['ef','eff','effe'], g:['jai','j ai','geai','jay','gay','jet'], h:['hache','ash','ache','hash'],
+  e:['euh','eu','heu','u','hue','laitue','la laitue'],   /* Chrome confond souvent « eu » et « u » */ f:['ef','eff','effe'], g:['jai','j ai','geai','jay','gay','jet'], h:['hache','ash','ache','hash'],
   i:['y','hi','ee','ie','hie','laiterie','la laiterie'], j:['ji','gi','jee','gee','jy','j y'], k:['ka','ca','cas','kah','kha'], l:['el','elle','aile','elles','hell'],
   m:['em','emme','aime','haime','aim'], n:['en','enne','haine','aine'], o:['oh','eau','au','haut','os','ho'], p:['pay','pee','paix','pet','pe'],
   q:['cu','ku','cul','kyu'], r:['air','aire','erre','er','ere','hair'], s:['es','ess','esse'], t:['tay','tee','the','tes'],
   u:['hue','hu'], v:['vay','vee','vais','ve'], w:['double v','double ve','doublev','double you','double u'], x:['ix','iks','ixe','eeks','ex'],
-  y:['i grec','y grec','igrec','ygrec','why'], z:['zed','zede','zedd','zet','zeta']
+  y:['i grec','y grec','igrec','ygrec','why','grec','grecque','i grecque','y grecque','igrecque','laiterie grecque'], z:['zed','zede','zedd','zet','zeta']
 };
 var SAY = {le:'le',me:'me',re:'reu',se:'se',fe:'feu',ve:'veu',pe:'peu',te:'te',de:'de',be:'beu',ne:'ne',ru:'rue',mu:'mue',ri:'riz',vi:'vie',li:'lit',di:'dit',ni:'nid'};
 
