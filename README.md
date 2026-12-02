@@ -25,7 +25,7 @@ Application d’apprentissage des lettres et de préparation à la lecture : une
 
 Ouvrir la page publiée par GitHub Pages.
 
-**Astuce micro** : la reconnaissance vocale des navigateurs comprend mal un son isolé très court. L'enfant dit d'abord la lettre seule (« bé »). Si le navigateur ne la comprend pas, l'appli lui propose « la lettre B » et garde ce réglage sur l'appareil (modifiable dans l'espace parents). Les syllabes se lisent deux fois (« mi… mi »). Si l'appli n'a pas compris, un lien « Adulte : valider à la main » apparaît.
+**Astuce micro** : la reconnaissance vocale des navigateurs comprend mal un son isolé très court. L'enfant dit la lettre seule (« bé »). Si le navigateur ne la comprend pas, l'appli suggère, sans l'imposer, de dire « la lettre B », que la reconnaissance comprend mieux. Les deux formes sont toujours acceptées, et l'adulte peut choisir « la lettre… » comme consigne dans l'espace parents. Les syllabes se lisent deux fois (« mi… mi »). Si l'appli n'a pas compris, un lien « Adulte : valider à la main » apparaît.
 
 **Résultats et révision** : l'espace parents montre, étape par étape et pour chaque sens (je lis / j'écoute et je trouve), les réponses justes et les erreurs pour chaque lettre, syllabe, phrase et nombre, avec ce que le micro a entendu ou ce que l'enfant a choisi. Les éléments à retravailler sont en orange. Le bouton « Lancer la révision des erreurs » (aussi en tête de la carte des étapes) fait travailler seulement ces éléments, jusqu'à ce qu'ils soient réussis plus souvent que ratés.
 

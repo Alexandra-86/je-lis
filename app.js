@@ -11,7 +11,7 @@ const PRAISE = ['Bravo !', 'Super !', 'Génial !', 'Bien joué !', 'Excellent !'
 const sayLettre = () => { const p = prof(); return !!p && p.set.say === 'lettre'; };
 const PROMPT = k => k === 'letter' ? (sayLettre() ? 'Appuie, puis dis : « la lettre… » et son nom' : 'Appuie, puis dis le nom de la lettre')
   : k === 'syl' ? 'Appuie, puis lis la syllabe deux fois' : k === 'num' ? 'Appuie, puis lis le nombre' : k === 'op' ? 'Appuie, puis dis le résultat' : 'Appuie, puis lis la phrase à voix haute';
-const HINT = {letter:'Essaie en disant : « la lettre… » puis son nom.', syl:'Lis la syllabe deux fois, bien fort.', sent:'Lis la phrase un peu plus fort.', num:'Essaie en disant : « le nombre… » puis le nombre.', op:'Dis seulement le résultat, bien fort.'};
+const HINT = {letter:'Redis la lettre bien fort. Tu peux aussi dire « la lettre… » puis son nom.', syl:'Lis la syllabe deux fois, bien fort.', sent:'Lis la phrase un peu plus fort.', num:'Essaie en disant : « le nombre… » puis le nombre.', op:'Dis seulement le résultat, bien fort.'};
 const ADULT = {letter:'Dis le nom de la lettre', syl:'Lis la syllabe', sent:'Lis la phrase à voix haute', num:'Lis le nombre', op:'Dis le résultat'};
 const KINDN = {letter:['lettre','lettres'], syl:['syllabe','syllabes'], sent:['phrase','phrases'], num:['nombre','nombres'], op:['opération','opérations']};
 
@@ -47,7 +47,7 @@ function sanitizeProfile(p){
     points: int(p.points), since: int(p.since, 1000), rewards: int(p.rewards), gold: int(p.gold),
     stickers: Array.isArray(p.stickers) ? STICKER_E.filter(e => p.stickers.includes(e)) : [],
     done, unlockAll: p.unlockAll === true, cur: STAGE_IDS.includes(p.cur) ? p.cur : STAGE_IDS[0],
-    set: {mode: set.mode === 'parent' ? 'parent' : 'auto', forms: set.forms === 'one' ? 'one' : 'all', rate: rate >= 0.6 && rate <= 1.1 ? rate : 0.85, say: set.say === 'lettre' ? 'lettre' : 'seul', layout: set.layout === 'azerty' ? 'azerty' : 'abc'}, tab: ['lire', 'num', 'calc'].includes(p.tab) ? p.tab : 'lire'
+    set: {mode: set.mode === 'parent' ? 'parent' : 'auto', forms: set.forms === 'one' ? 'one' : 'all', rate: rate >= 0.6 && rate <= 1.1 ? rate : 0.85, say: set.sayManual === true && set.say === 'lettre' ? 'lettre' : 'seul', sayManual: set.sayManual === true, layout: set.layout === 'azerty' ? 'azerty' : 'abc'}, tab: ['lire', 'num', 'calc'].includes(p.tab) ? p.tab : 'lire'
   };
 }
 const prof = () => Store.d.profiles.find(p => p.id === Store.d.cur);
@@ -481,7 +481,6 @@ function handleHeard(res){
   }
   if (!res.text && !res.cands.length) {
     P.tries++; P.phase = 'ask';
-    if (K() === 'letter' && !sayLettre()) { prof().set.say = 'lettre'; Store.save(); }   /* ce navigateur a besoin de « la lettre… » */
     renderCtrl();
     setHeard(res.err === 'network' ? 'Pas de connexion pour écouter. Réessaie dans un instant.'
       : res.err === 'dismissed' ? 'Il faut autoriser le micro pour que je t’écoute.'
@@ -784,7 +783,7 @@ function openParents(){
     <div class="stats"><div><b>${int(p.points)}</b><span>bonnes réponses</span></div><div><b>${p.stickers.length}</b><span>autocollants</span></div><div><b>${done} / ${C.STAGES.length}</b><span>étapes réussies</span></div></div>
     ${resultsHTML(p)}
     <div><h3>Qui vérifie la lecture ?</h3><div class="seg" data-k="mode"><button data-v="auto">Le micro</button><button data-v="parent">Un adulte</button></div><p class="note">${status}</p></div>
-    <div><h3>Pour les lettres, l’enfant dit</h3><div class="seg" data-k="say"><button data-v="seul">Le nom seul</button><button data-v="lettre">« La lettre… »</button></div><p class="note">Si le navigateur ne comprend pas une lettre dite seule, l’appli passe d’elle-même à « la lettre… » sur cet appareil.</p></div>
+    <div><h3>Pour les lettres, l’enfant dit</h3><div class="seg" data-k="say"><button data-v="seul">Le nom seul</button><button data-v="lettre">« La lettre… »</button></div><p class="note">Par défaut, l’enfant dit seulement la lettre. « La lettre… » aide la reconnaissance vocale si elle comprend mal ; les deux sont toujours acceptés.</p></div>
     <div><h3>Pour trouver une lettre, l’alphabet est rangé</h3><div class="seg" data-k="layout"><button data-v="abc">De A à Z</button><button data-v="azerty">Comme un clavier</button></div><p class="note">Avec un clavier branché, l’enfant peut aussi taper la lettre ou le nombre.</p></div>
     <div><h3>Les lettres s’affichent</h3><div class="seg" data-k="forms"><button data-v="all">Les 3 écritures</button><button data-v="one">Une au hasard</button></div><p class="note">« Une au hasard » montre seulement la capitale, la minuscule ou la cursive : plus difficile.</p></div>
     <div><h3>Vitesse de la voix</h3><div class="rng"><input type="range" id="pp-rate" min="0.6" max="1.1" step="0.05" value="${Number(p.set.rate) || 0.85}" aria-label="Vitesse de la voix"><button class="btn line" id="pp-test">${ico('spk')} Tester</button></div></div>
@@ -800,7 +799,7 @@ function openParents(){
     if (e.target === ov) { close(); return; }
     if (!b) return;
     const seg = b.closest('.seg');
-    if (seg) { p.set[seg.dataset.k] = b.dataset.v; Store.save(); sync(); return; }
+    if (seg) { p.set[seg.dataset.k] = b.dataset.v; if (seg.dataset.k === 'say') p.set.sayManual = true; Store.save(); sync(); return; }
     if (b.id === 'pp-test') { Sfx.ensure(); Voice.speak('Bonjour ! Je lis : bé, a, ba.'); }
     if (b.id === 'pp-close') close();
     if (b.id === 'pp-rev') { Overlay.close(); openStage('rev'); return; }
