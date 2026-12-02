@@ -10,9 +10,10 @@ const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: 
 const PRAISE = ['Bravo !', 'Super !', 'Génial !', 'Bien joué !', 'Excellent !', 'Trop fort !'];
 const sayLettre = () => { const p = prof(); return !!p && p.set.say === 'lettre'; };
 const PROMPT = k => k === 'letter' ? (sayLettre() ? 'Appuie, puis dis : « la lettre… » et son nom' : 'Appuie, puis dis le nom de la lettre')
-  : k === 'syl' ? 'Appuie, puis lis la syllabe deux fois' : 'Appuie, puis lis la phrase à voix haute';
-const HINT = {letter:'Essaie en disant : « la lettre… » puis son nom.', syl:'Lis la syllabe deux fois, bien fort.', sent:'Lis la phrase un peu plus fort.'};
-const KINDN = {letter:['lettre','lettres'], syl:['syllabe','syllabes'], sent:['phrase','phrases']};
+  : k === 'syl' ? 'Appuie, puis lis la syllabe deux fois' : k === 'num' ? 'Appuie, puis lis le nombre' : 'Appuie, puis lis la phrase à voix haute';
+const HINT = {letter:'Essaie en disant : « la lettre… » puis son nom.', syl:'Lis la syllabe deux fois, bien fort.', sent:'Lis la phrase un peu plus fort.', num:'Essaie en disant : « le nombre… » puis le nombre.'};
+const ADULT = {letter:'Dis le nom de la lettre', syl:'Lis la syllabe', sent:'Lis la phrase à voix haute', num:'Lis le nombre'};
+const KINDN = {letter:['lettre','lettres'], syl:['syllabe','syllabes'], sent:['phrase','phrases'], num:['nombre','nombres']};
 
 /* ---------- Mémoire locale ---------- */
 const Store = {
@@ -46,11 +47,11 @@ function sanitizeProfile(p){
     points: int(p.points), since: int(p.since, 1000), rewards: int(p.rewards), gold: int(p.gold),
     stickers: Array.isArray(p.stickers) ? STICKER_E.filter(e => p.stickers.includes(e)) : [],
     done, unlockAll: p.unlockAll === true, cur: STAGE_IDS.includes(p.cur) ? p.cur : STAGE_IDS[0],
-    set: {mode: set.mode === 'parent' ? 'parent' : 'auto', forms: set.forms === 'one' ? 'one' : 'all', rate: rate >= 0.6 && rate <= 1.1 ? rate : 0.85, say: set.say === 'lettre' ? 'lettre' : 'seul'}
+    set: {mode: set.mode === 'parent' ? 'parent' : 'auto', forms: set.forms === 'one' ? 'one' : 'all', rate: rate >= 0.6 && rate <= 1.1 ? rate : 0.85, say: set.say === 'lettre' ? 'lettre' : 'seul', layout: set.layout === 'azerty' ? 'azerty' : 'abc'}
   };
 }
 const prof = () => Store.d.profiles.find(p => p.id === Store.d.cur);
-const newProfile = (name, av) => ({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, av, items: {}, points: 0, since: 0, rewards: 0, stickers: [], gold: 0, done: {}, unlockAll: false, cur: C.STAGES[0].id, set: {mode: 'auto', forms: 'all', rate: 0.85, say: 'seul'}});
+const newProfile = (name, av) => ({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, av, items: {}, points: 0, since: 0, rewards: 0, stickers: [], gold: 0, done: {}, unlockAll: false, cur: C.STAGES[0].id, set: {mode: 'auto', forms: 'all', rate: 0.85, say: 'seul', layout: 'abc'}});
 
 /* ---------- Voix ---------- */
 const Voice = {
@@ -238,9 +239,38 @@ function show(name){
   if (name === 'album') renderAlbum();
 }
 
+/* ---------- Modèle : chaque élément se travaille dans deux sens ---------- */
+const LEVELS = {1: 'Lettres et syllabes', 2: 'Petites phrases', 3: 'Les nombres'};
+const AZERTY = ['azertyuiop', 'qsdfghjklm', 'wxcvbn'];
+const INFO = new Map(); C.STAGES.forEach((st, i) => st.items.forEach(it => INFO.set(it.id, {it, st, i})));
+const SYLSAY = {}; INFO.forEach(({it, st}) => { if (st.kind === 'syl') SYLSAY[it.t] = it.say; });
+const kindOf = it => INFO.get(it.id).st.kind;
+const K = () => P.cur ? kindOf(P.cur) : P.stage.kind;
+const keyOf = (it, mode) => (mode === 'find' ? 'T:' : '') + it.id;
+function fromKey(k){ const f = k.slice(0, 2) === 'T:', inf = INFO.get(f ? k.slice(2) : k); return inf ? {it: inf.it, mode: f ? 'find' : 'read'} : null; }
+const canFind = st => st.kind !== 'sent';
+const stNum = st => C.STAGES.filter(s => s.track === st.track).indexOf(st) + 1;
+const stLabel = st => (st.track === 'num' ? 'Nombres, étape ' : 'Étape ') + stNum(st);
+function mastered(it, mode){ const r = prof().items[keyOf(it, mode || 'read')]; return !!r && r.ok >= INFO.get(it.id).st.need && r.last === 1; }
+/* à retravailler : au moins une erreur, et pas encore plus de réussites que d'erreurs (ou raté la dernière fois) */
+function weakKey(k, p){ const r = (p || prof()).items[k]; return !!r && r.ko > 0 && (r.last === 0 || r.ko >= r.ok); }
+function toRevise(p){
+  p = p || prof();
+  const sc = k => { const r = p.items[k]; return (r.ko - r.ok) * 10 + r.ko; };
+  return Object.keys(p.items).filter(k => fromKey(k) && weakKey(k, p)).sort((a, b) => sc(b) - sc(a));
+}
+const REVIEW = {id: 'rev', review: true, kind: 'mix', track: 'rev', title: 'Révision des erreurs', need: 1, items: []};
+function stageComplete(st){ return st.items.every(it => mastered(it, 'read')) || (canFind(st) && st.items.every(it => mastered(it, 'find'))); }
+function unlocked(i){
+  const p = prof(), st = C.STAGES[i];
+  if (p.unlockAll || p.cur === st.id) return true;
+  for (let j = i - 1; j >= 0; j--) if (C.STAGES[j].track === st.track) return !!p.done[C.STAGES[j].id];
+  return true;   /* première étape de sa piste */
+}
+
 /* ---------- Accueil ---------- */
 let addOpen = false, chosenAv = C.AVATARS[0];
-function stageLabel(p){ const i = C.STAGES.findIndex(s => s.id === p.cur); return `Étape ${i + 1} · ${C.STAGES[i] ? C.STAGES[i].title : ''}`; }
+function stageLabel(p){ const st = C.STAGES.find(s => s.id === p.cur) || C.STAGES[0]; return `${stLabel(st)} · ${st.title}`; }
 function renderHome(){
   const ps = Store.d.profiles, empty = !ps.length;
   $('#profiles').innerHTML = ps.map(p => `<button class="prof" data-p="${esc(p.id)}"><span class="av">${esc(p.av)}</span><span class="pn">${esc(p.name)}</span><span class="ps">${esc(stageLabel(p))}</span></button>`).join('');
@@ -252,19 +282,6 @@ function renderHome(){
 }
 
 /* ---------- Carte des étapes ---------- */
-const INFO = new Map(); C.STAGES.forEach((st, i) => st.items.forEach(it => INFO.set(it.id, {it, st, i})));
-const kindOf = it => INFO.get(it.id).st.kind;
-const K = () => P.cur ? kindOf(P.cur) : P.stage.kind;
-function mastered(it){ const r = prof().items[it.id]; return !!r && r.ok >= INFO.get(it.id).st.need && r.last === 1; }
-/* à retravailler : au moins une erreur, et pas encore plus de réussites que d'erreurs (ou raté la dernière fois) */
-function weak(it, p){ const r = (p || prof()).items[it.id]; return !!r && r.ko > 0 && (r.last === 0 || r.ko >= r.ok); }
-function toRevise(p){
-  const out = []; INFO.forEach(({it}) => { if (weak(it, p)) out.push(it); });
-  const sc = it => { const r = (p || prof()).items[it.id]; return (r.ko - r.ok) * 10 + r.ko; };
-  return out.sort((a, b) => sc(b) - sc(a));
-}
-const REVIEW = {id: 'rev', lvl: 0, kind: 'mix', review: true, title: 'Révision des erreurs', badge: '', need: 1, items: []};
-function unlocked(i){ const p = prof(); return i === 0 || p.unlockAll || !!p.done[C.STAGES[i - 1].id] || p.cur === C.STAGES[i].id; }
 function renderMap(){
   const p = prof(); if (!p) return show('home');
   $('#m-who').innerHTML = `<span class="av">${esc(p.av)}</span><span>${esc(p.name)}</span>`;
@@ -274,14 +291,29 @@ function renderMap(){
   if (nRev) h += `<button class="node rev cur" data-st="rev"><span class="disc" style="background:var(--try)">${nRev}</span>
       <span><span class="nk">Pour progresser</span><span class="nn">Révision des erreurs</span><span class="nc">${nRev} ${nRev > 1 ? 'éléments' : 'élément'} à retravailler</span></span></button>`;
   C.STAGES.forEach((st, i) => {
-    if (st.lvl !== lvl) { lvl = st.lvl; h += `<h2 class="lvl"><span>Niveau ${lvl}</span>${lvl === 1 ? 'Lettres et syllabes' : 'Petites phrases'}</h2>`; }
-    const open = unlocked(i), m = st.items.filter(it => mastered(it, st)).length, tot = st.items.length, done = !!p.done[st.id];
+    if (st.lvl !== lvl) { lvl = st.lvl; h += `<h2 class="lvl"><span>Niveau ${lvl}</span>${LEVELS[lvl]}</h2>`; }
+    const open = unlocked(i), tot = st.items.length, done = !!p.done[st.id];
+    const meter = (lab, m) => `<span>${lab}</span><span class="meter"><i style="width:${Math.round(m / tot * 100)}%"></i></span><span>${m}/${tot}</span>`;
+    const mR = st.items.filter(it => mastered(it, 'read')).length, mF = canFind(st) ? st.items.filter(it => mastered(it, 'find')).length : 0;
     h += `<button class="node ${i % 2 ? 'r' : 'l'} ${open ? '' : 'locked'} ${done ? 'done' : ''} ${p.cur === st.id && open && !nRev ? 'cur' : ''}" data-st="${st.id}">
       <span class="disc">${open ? esc(st.badge) : ico('lock')}</span>
-      <span><span class="nk">Étape ${i + 1}${done ? ' · réussie' : ''}</span><span class="nn">${esc(st.title)}</span>
-      <span class="meter"><i style="width:${Math.round(m / tot * 100)}%"></i></span><span class="nc">${m} / ${tot} ${KINDN[st.kind][1]} acquises</span></span></button>`;
+      <span><span class="nk">Étape ${stNum(st)}${done ? ' · réussie' : ''}</span><span class="nn">${esc(st.title)}</span>
+      <span class="meters">${meter('Lire', mR)}${canFind(st) ? meter('Trouver', mF) : ''}</span></span></button>`;
   });
   $('#path').innerHTML = h;
+}
+function chooseMode(st){
+  if (!canFind(st)) { openStage(st.id, 'read'); return; }
+  const num = st.kind === 'num';
+  const ov = Overlay.open(`<div class="ov-box"><p class="ov-k">${esc(stLabel(st))}</p><p class="ov-t">${esc(st.title)}</p>
+    <div class="choose">
+      <button data-m="read">${ico('mic')}<b>Je lis</b><span>${num ? 'Je dis le nombre à voix haute' : 'Je lis à voix haute'}</span></button>
+      <button data-m="find">${ico('spk')}<b>J’écoute et je trouve</b><span>${num ? 'J’écris le nombre que j’entends' : 'Je touche ce que j’entends'}</span></button>
+    </div><button class="link" data-m="" style="color:#4a5275">Annuler</button></div>`);
+  ov.addEventListener('click', e => {
+    const b = e.target.closest('[data-m]'); if (!b && e.target !== ov) return;
+    Overlay.close(); if (b && b.dataset.m) openStage(st.id, b.dataset.m);
+  });
 }
 
 /* ---------- Album ---------- */
@@ -293,52 +325,59 @@ function renderAlbum(){
 }
 
 /* ---------- Partie ---------- */
-const P = {stage: null, queue: [], cur: null, lastId: null, phase: 'ask', form: 'all', readOk: false, miss: null, opts: [], ans: null, busy: false, tries: 0, manual: false};
-function openStage(id){
+const P = {stage: null, mode: 'read', queue: [], key: null, cur: null, cm: 'read', lastKey: null, phase: 'ask', form: 'all', readOk: false, miss: null,
+           opts: [], ans: null, busy: false, tries: 0, manual: false, heardText: '', typed: '', pickv: null, choices: null};
+function openStage(id, mode){
   const p = prof();
   if (id === 'rev') { REVIEW.items = toRevise(p); if (!REVIEW.items.length) { toast('Aucune erreur à revoir pour l’instant.'); return; } }
   else { p.cur = id; Store.save(); }
   P.stage = null; show('play');
-  P.stage = id === 'rev' ? REVIEW : C.STAGES.find(s => s.id === id); P.queue = []; P.lastId = null; P.cur = null;
+  P.stage = id === 'rev' ? REVIEW : C.STAGES.find(s => s.id === id);
+  P.mode = id === 'rev' ? 'mix' : (mode === 'find' && canFind(P.stage) ? 'find' : 'read');
+  P.queue = []; P.lastKey = null; P.cur = null;
   nextItem();
 }
 function buildQueue(){
   const st = P.stage, p = prof();
-  if (st.review) { P.queue = P.queue.concat(C.shuffle(toRevise(p).map(i => i.id).filter(id => !P.queue.includes(id) && id !== P.lastId)).slice(0, 8)); return; }
-  const all = st.items.map(i => i.id), size = st.kind === 'sent' ? 4 : 6;
-  const notM = st.items.filter(it => !mastered(it, st)).map(i => i.id).filter(id => !P.queue.includes(id));
+  if (st.review) { P.queue = P.queue.concat(C.shuffle(toRevise(p).filter(k => !P.queue.includes(k) && k !== P.lastKey)).slice(0, 8)); return; }
+  const m = P.mode, keys = st.items.map(it => keyOf(it, m)), size = st.kind === 'sent' ? 4 : 6;
+  const notM = st.items.filter(it => !mastered(it, m)).map(it => keyOf(it, m)).filter(k => !P.queue.includes(k));
   let pool;
   if (notM.length) {
-    const seen = C.shuffle(notM.filter(id => p.items[id])), fresh = notM.filter(id => !p.items[id]);
+    const seen = C.shuffle(notM.filter(k => p.items[k])), fresh = notM.filter(k => !p.items[k]);
     pool = seen.concat(fresh).slice(0, size);
-    if (pool.length < 4) pool = pool.concat(C.shuffle(all.filter(id => !pool.includes(id) && !P.queue.includes(id))).slice(0, 4 - pool.length));
-  } else pool = C.shuffle(all.filter(id => !P.queue.includes(id))).slice(0, 8);
+    if (pool.length < 4) pool = pool.concat(C.shuffle(keys.filter(k => !pool.includes(k) && !P.queue.includes(k))).slice(0, 4 - pool.length));
+  } else pool = C.shuffle(keys.filter(k => !P.queue.includes(k))).slice(0, 8);
   P.queue = P.queue.concat(C.shuffle(pool));
 }
-function requeue(id){ const i = P.queue.indexOf(id); if (i >= 0) P.queue.splice(i, 1); P.queue.splice(Math.min(2, P.queue.length), 0, id); }
-function record(it, good){
-  const r = prof().items[it.id] || (prof().items[it.id] = {ok: 0, ko: 0, last: 0});
-  if (good) { r.ok++; r.last = 1; } else { r.ko++; r.last = 0; if (P.heardText) r.h = P.heardText; else delete r.h; }
+function requeue(k){ const i = P.queue.indexOf(k); if (i >= 0) P.queue.splice(i, 1); P.queue.splice(Math.min(2, P.queue.length), 0, k); }
+function record(k, good, note){
+  const p = prof(), r = p.items[k] || (p.items[k] = {ok: 0, ko: 0, last: 0});
+  if (good) { r.ok++; r.last = 1; } else { r.ko++; r.last = 0; if (note) r.h = String(note).slice(0, 50); else delete r.h; }
 }
 async function nextItem(){
   if (P.busy || !P.stage) return; P.busy = true;
   const p = prof(), st = P.stage;
   if (p.since >= 10) await runReward();
-  if (!st.review && !p.done[st.id] && st.items.every(it => mastered(it, st))) {
+  if (P.stage && !st.review && !p.done[st.id] && stageComplete(st)) {
     p.done[st.id] = true; Store.save();
     const go = await stageDone(st);
-    if (go) { P.busy = false; openStage(go); return; }
+    if (go) { P.busy = false; openStage(go, P.mode); return; }
   }
   if (!P.stage) { P.busy = false; return; }
   if (P.queue.length < 2) buildQueue();
   if (st.review && !P.queue.length) { P.busy = false; await reviewDone(); return; }
-  let id = P.queue.shift();
-  if (id === P.lastId && P.queue.length) { P.queue.splice(1, 0, id); id = P.queue.shift(); }
-  P.cur = INFO.get(id).it; P.lastId = id;
-  P.phase = 'ask'; P.readOk = false; P.miss = null; P.ans = null; P.tries = 0; P.manual = false; P.heardText = '';
+  let k = P.queue.shift();
+  if (k === P.lastKey && P.queue.length) { P.queue.splice(1, 0, k); k = P.queue.shift(); }
+  const f = fromKey(k);
+  if (!f) { P.busy = false; return nextItem(); }
+  P.key = k; P.cur = f.it; P.cm = f.mode; P.lastKey = k;
+  P.phase = 'ask'; P.readOk = false; P.miss = null; P.ans = null; P.tries = 0; P.manual = false;
+  P.heardText = ''; P.typed = ''; P.pickv = null; P.choices = null;
   P.form = p.set.forms === 'one' ? pick(['up', 'low', 'cur']) : 'all';
   P.busy = false;
   renderPlay();
+  if (P.cm === 'find') setTimeout(() => { if (P.key === k && P.phase === 'ask') sayFind(); }, 350);
 }
 function markHTML(m){ return esc(m).replace(/\[([^\]]+)\]/g, '<b class="gr">$1</b>'); }
 function cardHTML(it){
@@ -348,7 +387,14 @@ function cardHTML(it){
     return `<div class="glyphs ${P.form === 'all' ? '' : 'solo'}" aria-label="Lettre ${esc(it.t)}">${parts.map(x => `<span class="${x[2]}">${esc(x[1])}</span>`).join('')}</div>`;
   }
   if (k === 'syl') return `<div class="syl"><span class="print">${markHTML(it.m)}</span><span class="script">${esc(it.t)}</span></div>`;
+  if (k === 'num') return `<div class="num print ${it.n >= 1000 ? 'long4' : ''}">${esc(it.t)}</div>`;
   return `<p class="sent">${it.words.map((w, i) => `<span class="w" data-i="${i}">${esc(w)}</span>`).join(' ')}</p>`;
+}
+const groupDigits = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+function findCardHTML(){
+  const num = kindOf(P.cur) === 'num';
+  return `<div class="find-q"><button class="big-spk" id="b-say" aria-label="Réécouter">${ico('spk')}</button>
+    <div class="typed print" id="typed">${num && P.typed ? esc(groupDigits(P.typed)) : '?'}</div></div>`;
 }
 function renderStars(){
   const s = Math.min(10, prof().since);
@@ -356,35 +402,38 @@ function renderStars(){
   $('#stars').setAttribute('aria-label', `${s} sur 10 avant la prochaine surprise`);
 }
 function renderPlay(){
-  const st = P.stage, i = C.STAGES.indexOf(st);
-  $('#p-sub').textContent = st.review ? 'Pour progresser' : `Niveau ${st.lvl} · Étape ${i + 1}`;
-  $('#p-title').textContent = st.title;
+  const st = P.stage, it = P.cur, inf = INFO.get(it.id);
+  $('#p-sub').textContent = st.review ? 'Pour progresser' : `Niveau ${st.lvl} · Étape ${stNum(st)}`;
+  $('#p-title').textContent = st.title + (!st.review && P.cm === 'find' ? ' · j’écoute' : '');
   renderStars();
   const card = $('#card');
-  card.className = 'card page ' + K() + (INFO.get(P.cur.id).st.long ? ' long' : '');
-  card.innerHTML = cardHTML(P.cur) + `<span class="res">${ico('check')}</span>`;
+  card.className = 'card page ' + K() + (inf.st.long ? ' long' : '') + (P.cm === 'find' ? ' findm' : '');
+  card.innerHTML = (P.cm === 'find' ? findCardHTML() : cardHTML(it)) + `<span class="res">${ico('check')}</span>`;
   setHeard('');
   renderCtrl();
 }
 function setHeard(t){ $('#heard').textContent = t; }
 function paintHits(hits){ $$('#card .w').forEach((el, i) => el.classList.toggle('hit', !!hits[i])); }
+
+/* ----- Je lis : l'enfant lit, le micro (ou l'adulte) vérifie ----- */
 function renderCtrl(){
-  const box = $('#ctrl'), st = P.stage; if (!st) return;
-  const ph = P.phase, mic = micMode() && !P.manual, kd = K(), what = KINDN[kd][0];
+  if (!P.stage) return;
+  if (P.cm === 'find') return renderFindCtrl();
+  const box = $('#ctrl'), ph = P.phase, mic = micMode() && !P.manual, kd = K(), what = KINDN[kd][0];
   let h = '';
   if (ph === 'ask' || ph === 'listen') {
     if (mic) {
       const lab = ph === 'listen' ? (kd === 'sent' ? 'Je t’écoute… touche le bouton quand tu as fini' : 'Je t’écoute…') : PROMPT(kd);
       h = `<button class="mic ${ph === 'listen' ? 'listen' : ''}" id="b-mic" aria-label="${ph === 'listen' ? 'J’ai fini' : 'Lire à voix haute'}">${ico('mic')}</button><p class="lab">${lab}</p>${ph === 'ask' && P.tries > 0 ? '<button class="link" id="b-manual">Adulte : valider à la main</button>' : ''}`;
     } else {
-      h = `<p class="lab">${{letter: 'Dis le nom de la lettre', syl: 'Lis la syllabe', sent: 'Lis la phrase à voix haute'}[kd]}. Un adulte écoute et valide.</p>
+      h = `<p class="lab">${ADULT[kd]}. Un adulte écoute et valide.</p>
         <div class="row"><button class="btn ok" id="b-yes">${ico('check')} Bien lu</button><button class="btn try" id="b-no">${ico('again')} Pas encore</button></div>
         <button class="link" id="b-hear">${ico('spk')} Écouter la bonne lecture</button>`;
     }
   } else if (ph === 'ok') {
     h = `<p class="lab big">${pick(PRAISE)}</p>`;
   } else if (ph === 'ko') {
-    h = `<p class="lab">Presque ! Écoute bien, cette ${what} reviendra bientôt.</p>
+    h = `<p class="lab">Presque ! Écoute bien, ${kd === 'num' ? 'ce' : 'cette'} ${what} reviendra bientôt.</p>
       <div class="row"><button class="btn" id="b-hear">${ico('spk')} Réécouter</button><button class="btn sun" id="b-next">${kd === 'sent' ? 'La question' : 'Suivant'} ${ico('next')}</button></div>
       ${mic ? '<button class="link" id="b-fix">Adulte : c’était bien lu</button>' : ''}`;
   } else if (ph === 'question' || ph === 'answered') {
@@ -395,27 +444,27 @@ function renderCtrl(){
   }
   box.innerHTML = h;
 }
+const matches = (it, cands) => kindOf(it) === 'num' ? C.matchNumber(it, cands) : C.matchItem(it, cands);
 function onMic(){
   if (P.phase === 'listen') { Listen.stop(); return; }
-  if (P.phase !== 'ask' || P.busy) return;
+  if (P.phase !== 'ask' || P.busy || P.cm !== 'read') return;
   Voice.cancel();
-  const st = P.stage, it = P.cur, long = K() === 'sent';
+  const it = P.cur, long = K() === 'sent';
   P.phase = 'listen'; renderCtrl(); setHeard(''); if (long) paintHits([]);
   Listen.start({
-    long, wait: K() === 'letter' && sayLettre() ? 1500 : 1100,
+    long, wait: (K() === 'letter' && sayLettre()) || K() === 'num' ? 1500 : 1100,
     onLive: txt => {
       if (P.cur !== it || P.phase !== 'listen') return;
       setHeard(txt ? `« ${txt} »` : '');
       if (long) { const hits = C.matchSentence(it, txt); paintHits(hits); if (hits.every(Boolean)) Listen.stop(); }
-      else if (txt && C.matchItem(it, [txt])) Listen.stopNow();
+      else if (txt && matches(it, [txt])) Listen.stopNow();
     },
     onDone: res => { if (P.cur === it) handleHeard(res); }
   });
 }
 function handleHeard(res){
-  if (P.phase !== 'listen') return;
-  const st = P.stage, it = P.cur;
-  if (!st) return;
+  if (P.phase !== 'listen' || !P.stage) return;
+  const it = P.cur;
   if (res.err === 'aborted') { P.phase = 'ask'; renderCtrl(); setHeard(''); return; }
   if (res.err === 'blocked' || res.err === 'none') {
     P.phase = 'ask'; renderCtrl();
@@ -435,30 +484,34 @@ function handleHeard(res){
   if (K() === 'sent') {
     const hits = C.matchSentence(it, res.text); paintHits(hits);
     hits.filter(Boolean).length >= C.needHits(hits.length) ? good() : bad();
-  } else (C.matchItem(it, [res.text].concat(res.cands)) ? good() : bad());
+  } else (matches(it, [res.text].concat(res.cands)) ? good() : bad());
 }
 function good(){
-  const p = prof(), st = P.stage, it = P.cur;
+  const p = prof(), it = P.cur;
   p.points++; p.since++;
-  if (K() === 'sent') P.readOk = true; else record(it, true);
+  if (K() === 'sent') P.readOk = true; else record(P.key, true);
   Store.save(); Sfx.ok(); renderStars();
   const card = $('#card'); card.classList.remove('ko'); card.classList.add('ok');
   P.phase = 'ok'; renderCtrl();
   if (K() === 'sent') { paintHits(it.words.map(() => true)); setTimeout(() => { if (P.stage && P.cur === it && P.phase === 'ok') toQuestion(); }, 900); }
-  else setTimeout(() => { if (P.cur === it && P.phase === 'ok') nextItem(); }, 1100);
+  else setTimeout(() => { if (P.stage && P.cur === it && P.phase === 'ok') nextItem(); }, 1100);
 }
 function bad(){
-  const st = P.stage, it = P.cur;
-  if (K() === 'sent') P.readOk = false; else { record(it, false); requeue(it.id); }
-  P.miss = it.id; Store.save(); Sfx.miss();
+  const it = P.cur;
+  if (K() === 'sent') P.readOk = false; else { record(P.key, false, P.heardText); requeue(P.key); }
+  P.miss = P.key; Store.save(); Sfx.miss();
   $('#card').classList.add('ko'); $('#card .res').innerHTML = ico('again');
   P.phase = 'ko'; renderCtrl();
   setTimeout(() => { if (P.stage && P.cur === it && P.phase === 'ko') sayCorrect(); }, 350);
 }
-function sayCorrect(){ const it = P.cur; if (!it) return; const k = K(); Voice.speak(k === 'sent' ? it.t : k === 'letter' && sayLettre() ? `La lettre ${it.say}.` : `${it.say}… ${it.say}.`); }
+function sayCorrect(){
+  const it = P.cur; if (!it) return; const k = K();
+  if (P.cm === 'find') return Voice.speak(targetPhrase());
+  Voice.speak(k === 'sent' ? it.t : k === 'num' ? `${it.say}.` : k === 'letter' && sayLettre() ? `La lettre ${it.say}.` : `${it.say}… ${it.say}.`);
+}
 function fixMiss(){
-  const it = P.cur; if (P.miss !== it.id) return;
-  if (K() !== 'sent') { const r = prof().items[it.id]; if (r) r.ko = Math.max(0, r.ko - 1); const qi = P.queue.indexOf(it.id); if (qi >= 0) P.queue.splice(qi, 1); }
+  if (P.miss !== P.key) return;
+  if (K() !== 'sent') { const r = prof().items[P.key]; if (r) r.ko = Math.max(0, r.ko - 1); const qi = P.queue.indexOf(P.key); if (qi >= 0) P.queue.splice(qi, 1); }
   P.miss = null; $('#card .res').innerHTML = ico('check'); Voice.cancel(); good();
 }
 function toQuestion(){
@@ -472,9 +525,88 @@ function answer(i){
   if (o.ok) { p.points++; p.since++; Sfx.ok(); }
   else { Sfx.miss(); const r = P.opts.find(x => x.ok); setTimeout(() => { if (P.stage && P.cur === it) Voice.speak(`La bonne réponse : ${r.t}.`); }, 300); }
   const success = o.ok && P.readOk;
-  record(it, success); if (!success) requeue(it.id);
+  record(P.key, success, o.ok ? '' : 'réponse « ' + o.t + ' »'); if (!success) requeue(P.key);
   Store.save(); renderStars(); P.phase = 'answered'; renderCtrl();
-  if (o.ok) setTimeout(() => { if (P.cur === it && P.phase === 'answered') nextItem(); }, 1700);
+  if (o.ok) setTimeout(() => { if (P.stage && P.cur === it && P.phase === 'answered') nextItem(); }, 1700);
+}
+
+/* ----- J'écoute et je trouve : l'appli dit, l'enfant touche ou tape ----- */
+function targetPhrase(){
+  const it = P.cur, k = kindOf(it);
+  return k === 'letter' ? `La lettre ${it.say}.` : k === 'syl' ? `${it.say}.` : `${it.say}.`;
+}
+function sayFind(){
+  const it = P.cur; if (!it) return; const k = kindOf(it);
+  Voice.speak(k === 'letter' ? `Trouve la lettre… ${it.say}.` : k === 'syl' ? `Trouve… ${it.say}.` : `Écris ${it.n < 10 ? 'le chiffre' : 'le nombre'}… ${it.say}.`);
+}
+function nameOf(v){
+  const k = K();
+  if (k === 'letter') return 'la lettre ' + (C.LETTERS[v] || v);
+  if (k === 'syl') return SYLSAY[v] || v;
+  return /^\d+$/.test(v) ? C.numWords(+v) : v;
+}
+function findChoices(){
+  if (P.choices) return P.choices;
+  const it = P.cur, k = kindOf(it), st = INFO.get(it.id).st;
+  if (k === 'letter') P.choices = st.id === 'voy' ? {type: 'letters', list: 'aeiouy'.split('')} : {type: 'letters', list: prof().set.layout === 'azerty' ? null : 'abcdefghijklmnopqrstuvwxyz'.split('')};
+  else if (k === 'syl') {
+    const others = st.items.filter(x => x !== it);
+    const near = C.shuffle(others.filter(x => x.t[0] === it.t[0] || x.t.slice(-1) === it.t.slice(-1)));
+    const d = near.slice(0, 3);
+    C.shuffle(others).forEach(x => { if (d.length < 3 && !d.includes(x)) d.push(x); });
+    P.choices = {type: 'syl', list: C.shuffle([it].concat(d)).map(x => x.t)};
+  } else P.choices = {type: 'pad'};
+  return P.choices;
+}
+const isRight = v => kindOf(P.cur) === 'num' ? String(v) === String(P.cur.n) : v === P.cur.t;
+function tileState(v){ if (P.phase === 'ask') return ''; return isRight(v) ? 'right' : v === P.pickv ? 'wrong' : 'dim'; }
+function tileLetter(l){
+  const f = P.form, inner = f === 'up' ? esc(l.toUpperCase()) : (f === 'low' || f === 'cur') ? esc(l) : `${esc(l.toUpperCase())}<span class="tl">${esc(l)}</span>`;
+  return `<button class="tile ${f === 'cur' ? 'script' : ''} ${tileState(l)}" data-v="${l}" aria-label="Lettre ${l}">${inner}</button>`;
+}
+function renderFindCtrl(){
+  const box = $('#ctrl'), ch = findChoices(), k = K();
+  let h = P.phase === 'ok' ? `<p class="lab big">${pick(PRAISE)}</p>`
+    : `<p class="lab">${k === 'num' ? 'Écris le nombre que tu entends' : k === 'syl' ? 'Touche la syllabe que tu entends' : 'Touche la lettre que tu entends'}</p>`;
+  if (ch.type === 'letters') {
+    h += ch.list ? `<div class="tiles ${ch.list.length <= 6 ? 'vow' : ''}">${ch.list.map(tileLetter).join('')}</div>`
+      : `<div class="kb">${AZERTY.map(r => `<div class="r">${r.split('').map(tileLetter).join('')}</div>`).join('')}</div>`;
+  } else if (ch.type === 'syl') {
+    h += `<div class="tiles syl4">${ch.list.map(t => `<button class="tile ${tileState(t)}" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
+  } else {
+    h += `<div class="pad">${['1','2','3','4','5','6','7','8','9','del','0','ok'].map(x => x === 'del' ? `<button class="tile" data-k="del" aria-label="Effacer">${ico('del')}</button>`
+      : x === 'ok' ? `<button class="tile ok" data-k="ok" aria-label="Valider">${ico('check')}</button>` : `<button class="tile" data-k="${x}">${x}</button>`).join('')}</div>`;
+  }
+  if (P.phase === 'ko') h += `<p class="lab">Ce n’est pas ça. Écoute bien, ça reviendra bientôt.</p><div class="row"><button class="btn" id="b-hear">${ico('spk')} Réécouter</button><button class="btn sun" id="b-next">Suivant ${ico('next')}</button></div>`;
+  box.innerHTML = h;
+  if (P.phase !== 'ask') $$('#ctrl .tile').forEach(b => { b.disabled = true; });
+}
+function answerFind(v){
+  if (P.phase !== 'ask' || P.cm !== 'find' || P.busy) return;
+  const it = P.cur, ok = isRight(v), k = P.key, p = prof();
+  P.pickv = v; Voice.cancel();
+  record(k, ok, ok ? '' : (K() === 'letter' ? v.toUpperCase() + v : v));
+  const card = $('#card');
+  card.classList.remove('findm');
+  card.innerHTML = cardHTML(it) + `<span class="res">${ico(ok ? 'check' : 'again')}</span>`;
+  if (ok) {
+    p.points++; p.since++; Store.save(); Sfx.ok(); renderStars();
+    card.classList.add('ok'); P.phase = 'ok'; renderCtrl();
+    setTimeout(() => { if (P.stage && P.key === k && P.phase === 'ok') nextItem(); }, 1300);
+  } else {
+    requeue(k); Store.save(); Sfx.miss();
+    card.classList.add('ko'); P.phase = 'ko'; renderCtrl();
+    setTimeout(() => { if (P.stage && P.key === k && P.phase === 'ko') Voice.speak(`Ça, c’est ${nameOf(v)}. Il fallait : ${targetPhrase()}`); }, 300);
+  }
+}
+function padKey(x){
+  if (P.phase !== 'ask' || P.cm !== 'find' || K() !== 'num') return;
+  const target = String(P.cur.n);
+  if (x === 'del') P.typed = P.typed.slice(0, -1);
+  else if (x === 'ok') { if (P.typed) answerFind(P.typed.replace(/^0+(?=\d)/, '')); return; }
+  else if (P.typed.length < target.length) P.typed += x;
+  const t = $('#typed'); if (t) t.textContent = P.typed ? groupDigits(P.typed) : '?';
+  if (P.typed.length >= target.length) setTimeout(() => answerFind(P.typed.replace(/^0+(?=\d)/, '')), 250);
 }
 
 /* ---------- Récompenses ---------- */
@@ -582,11 +714,11 @@ function reviewDone(){
 }
 function stageDone(st){
   return new Promise(res => {
-    const i = C.STAGES.indexOf(st), nxt = C.STAGES[i + 1];
+    const i = C.STAGES.indexOf(st), nxt = C.STAGES.slice(i + 1).find(s => s.track === st.track);
     Sfx.fanfare(); confetti(90);
-    Voice.speak(`Bravo ${prof().name} ! Tu as réussi l’étape ${i + 1}.`);
-    const ov = Overlay.open(`<div class="ov-box"><div class="medal">${ico('star', 'fill')}</div><p class="ov-k">Étape ${i + 1} réussie</p><p class="ov-t">${esc(st.title)}</p>
-      <p>${nxt ? `L’étape suivante est ouverte : ${esc(nxt.title)}.` : 'Tu as réussi toutes les étapes. Tu sais lire !'}</p>
+    Voice.speak(`Bravo ${prof().name} ! Tu as réussi l’étape ${stNum(st)}.`);
+    const ov = Overlay.open(`<div class="ov-box"><div class="medal">${ico('star', 'fill')}</div><p class="ov-k">${esc(stLabel(st))} réussie</p><p class="ov-t">${esc(st.title)}</p>
+      <p>${nxt ? `L’étape suivante est ouverte : ${esc(nxt.title)}.` : st.track === 'num' ? 'Tu connais les nombres jusqu’à 9 999 !' : 'Tu as réussi toutes les étapes. Tu sais lire !'}</p>
       <div class="row">${nxt ? `<button class="btn sun" data-go="${nxt.id}">Étape suivante ${ico('next')}</button>` : ''}<button class="btn ink" data-go="">Continuer ici</button></div></div>`);
     ov.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; Overlay.close(); res(b.dataset.go || null); });
   });
@@ -602,18 +734,26 @@ function holdGate(btn){
   btn.addEventListener('contextmenu', e => e.preventDefault());
   btn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openParents(); } });
 }
-function itemLabel(it){ const k = kindOf(it); return k === 'letter' ? it.t.toUpperCase() + it.t : k === 'syl' ? it.t : it.words.slice(0, 3).join(' ') + '…'; }
+function itemLabel(it){ const k = kindOf(it); return k === 'letter' ? it.t.toUpperCase() + it.t : k === 'sent' ? it.words.slice(0, 3).join(' ') + '…' : it.t; }
+function chip(it, m, p){
+  const k = keyOf(it, m), r = p.items[k], bad = weakKey(k, p), cls = bad ? 'bad' : mastered(it, m) ? 'good' : '';
+  const note = bad && r.h ? ` · ${m === 'find' ? 'a choisi' : 'entendu'} « ${esc(r.h)} »` : '';
+  return `<span class="chip ${cls}"><b>${esc(itemLabel(it))}</b> ${int(r.ok)} juste${r.ok > 1 ? 's' : ''} · ${int(r.ko)} erreur${r.ko > 1 ? 's' : ''}${note}</span>`;
+}
 function resultsHTML(p){
   const rev = toRevise(p).length;
   let ok = 0, ko = 0; Object.values(p.items).forEach(r => { ok += r.ok; ko += r.ko; });
-  const blocks = C.STAGES.map((st, i) => {
-    const seen = st.items.filter(it => p.items[it.id]);
-    if (!seen.length) return '';
-    const w = seen.filter(it => weak(it, p));
-    const order = w.concat(seen.filter(it => !weak(it, p)));
-    return `<details ${w.length ? 'open' : ''}><summary>Étape ${i + 1} · ${esc(st.title)}${w.length ? ` · <span class="bad-n">${w.length} à revoir</span>` : ''}</summary><div class="chips">${order.map(it => {
-      const r = p.items[it.id], cls = weak(it, p) ? 'bad' : mastered(it) ? 'good' : '';
-      return `<span class="chip ${cls}"><b>${esc(itemLabel(it))}</b> ${int(r.ok)} juste${r.ok > 1 ? 's' : ''} · ${int(r.ko)} erreur${r.ko > 1 ? 's' : ''}${cls === 'bad' && r.h ? ` · entendu « ${esc(r.h)} »` : ''}</span>`; }).join('')}</div></details>`;
+  const blocks = C.STAGES.map(st => {
+    let nw = 0;
+    const rows = ['read', 'find'].map(m => {
+      const seen = st.items.filter(it => p.items[keyOf(it, m)]);
+      if (!seen.length) return '';
+      const w = seen.filter(it => weakKey(keyOf(it, m), p)); nw += w.length;
+      const order = w.concat(seen.filter(it => !w.includes(it)));
+      return `<p class="mode-l">${m === 'read' ? 'Je lis' : 'J’écoute et je trouve'}</p><div class="chips">${order.map(it => chip(it, m, p)).join('')}</div>`;
+    }).join('');
+    if (!rows) return '';
+    return `<details ${nw ? 'open' : ''}><summary>${esc(stLabel(st))} · ${esc(st.title)}${nw ? ` · <span class="bad-n">${nw} à revoir</span>` : ''}</summary>${rows}</details>`;
   }).join('');
   return `<div><h3>Résultats</h3><p class="note" style="margin-top:0">${ok} réponse${ok > 1 ? 's' : ''} juste${ok > 1 ? 's' : ''} · ${ko} erreur${ko > 1 ? 's' : ''} · <b>${rev}</b> élément${rev > 1 ? 's' : ''} à retravailler</p>
     ${rev ? `<button class="btn sun" id="pp-rev" style="margin:10px 0 4px">Lancer la révision des erreurs (${rev})</button>` : ''}
@@ -630,9 +770,10 @@ function openParents(){
   const ov = Overlay.open(`<div class="panel" role="dialog" aria-label="Espace parents">
     <h2>Espace parents · ${esc(p.name)}</h2>
     <div class="stats"><div><b>${int(p.points)}</b><span>bonnes réponses</span></div><div><b>${p.stickers.length}</b><span>autocollants</span></div><div><b>${done} / ${C.STAGES.length}</b><span>étapes réussies</span></div></div>
+    ${resultsHTML(p)}
     <div><h3>Qui vérifie la lecture ?</h3><div class="seg" data-k="mode"><button data-v="auto">Le micro</button><button data-v="parent">Un adulte</button></div><p class="note">${status}</p></div>
     <div><h3>Pour les lettres, l’enfant dit</h3><div class="seg" data-k="say"><button data-v="seul">Le nom seul</button><button data-v="lettre">« La lettre… »</button></div><p class="note">Si le navigateur ne comprend pas une lettre dite seule, l’appli passe d’elle-même à « la lettre… » sur cet appareil.</p></div>
-    ${resultsHTML(p)}
+    <div><h3>Pour trouver une lettre, l’alphabet est rangé</h3><div class="seg" data-k="layout"><button data-v="abc">De A à Z</button><button data-v="azerty">Comme un clavier</button></div><p class="note">Avec un clavier branché, l’enfant peut aussi taper la lettre ou le nombre.</p></div>
     <div><h3>Les lettres s’affichent</h3><div class="seg" data-k="forms"><button data-v="all">Les 3 écritures</button><button data-v="one">Une au hasard</button></div><p class="note">« Une au hasard » montre seulement la capitale, la minuscule ou la cursive : plus difficile.</p></div>
     <div><h3>Vitesse de la voix</h3><div class="rng"><input type="range" id="pp-rate" min="0.6" max="1.1" step="0.05" value="${Number(p.set.rate) || 0.85}" aria-label="Vitesse de la voix"><button class="btn line" id="pp-test">${ico('spk')} Tester</button></div></div>
     <div><h3>Étapes</h3><label class="chk"><input type="checkbox" id="pp-all" ${p.unlockAll ? 'checked' : ''}> Ouvrir toutes les étapes</label><p class="note">Utile si l’enfant connaît déjà ses lettres.</p></div>
@@ -662,7 +803,12 @@ function openParents(){
   });
   $('#pp-rate', ov).addEventListener('input', e => { p.set.rate = +e.target.value; Store.save(); });
   $('#pp-all', ov).addEventListener('change', e => { p.unlockAll = e.target.checked; Store.save(); });
-  function close(){ Overlay.close(); if ($('#s-map').classList.contains('on')) renderMap(); if (P.stage && P.phase === 'listen') P.phase = 'ask'; if (P.stage) renderCtrl(); }
+  function close(){
+    Overlay.close();
+    if ($('#s-map').classList.contains('on')) renderMap();
+    if (P.stage && P.phase === 'listen') P.phase = 'ask';
+    if (P.stage) { P.choices = null; renderCtrl(); }
+  }
 }
 
 /* ---------- Événements ---------- */
@@ -693,10 +839,11 @@ $('#path').addEventListener('click', e => {
   if (b.dataset.st === 'rev') { openStage('rev'); return; }
   const i = C.STAGES.findIndex(s => s.id === b.dataset.st);
   if (!unlocked(i)) { toast('Réussis d’abord l’étape d’avant pour ouvrir celle-ci.'); return; }
-  openStage(b.dataset.st);
+  chooseMode(C.STAGES[i]);
 });
+$('#card').addEventListener('click', e => { if (e.target.closest('#b-say')) sayFind(); });
 $('#ctrl').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
   if (b.id === 'b-mic') onMic();
   else if (b.id === 'b-yes' && P.phase === 'ask') { P.phase = 'listen'; good(); }
   else if (b.id === 'b-no' && P.phase === 'ask') { P.phase = 'listen'; P.heardText = ''; bad(); }
@@ -704,8 +851,21 @@ $('#ctrl').addEventListener('click', e => {
   else if (b.id === 'b-fix') fixMiss();
   else if (b.id === 'b-manual') { P.manual = true; renderCtrl(); }
   else if (b.id === 'b-q') Voice.speak(P.cur.q);
-  else if (b.id === 'b-next') { Voice.cancel(); if (P.phase === 'ko' && K() === 'sent') toQuestion(); else nextItem(); }
+  else if (b.id === 'b-next') { Voice.cancel(); if (P.phase === 'ko' && P.cm === 'read' && K() === 'sent') toQuestion(); else nextItem(); }
   else if (b.classList.contains('opt')) answer(+b.dataset.i);
+  else if (b.dataset.v !== undefined) answerFind(b.dataset.v);
+  else if (b.dataset.k !== undefined) padKey(b.dataset.k);
+});
+document.addEventListener('keydown', e => {
+  if (!P.stage || P.cm !== 'find' || P.phase !== 'ask' || Overlay.el || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target && /^(input|textarea)$/i.test(e.target.tagName)) return;
+  const k = K(), key = (e.key || '').toLowerCase();
+  if (k === 'letter' && /^[a-z]$/.test(key)) { e.preventDefault(); answerFind(key); }
+  else if (k === 'num') {
+    if (/^[0-9]$/.test(key)) { e.preventDefault(); padKey(key); }
+    else if (key === 'backspace') { e.preventDefault(); padKey('del'); }
+    else if (key === 'enter') { e.preventDefault(); padKey('ok'); }
+  }
 });
 $$('.gear').forEach(holdGate);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { Listen.abort(); Voice.cancel(); } });

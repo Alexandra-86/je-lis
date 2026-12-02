@@ -8,6 +8,10 @@ Application d’apprentissage des lettres et de préparation à la lecture : une
 - **Niveau 2, petites phrases** : l'enfant lit une phrase, puis répond à une question pour vérifier qu'il a compris.
 - L'enfant lit à voix haute : **si c'est juste**, la carte devient verte. **Sinon**, la bonne prononciation est lue et la carte revient un peu plus tard.
 - **Toutes les 10 bonnes réponses**, une surprise (feu d'artifice, ballons à éclater ou memory), puis un autocollant pour l'album.
+- **Niveau 3, les nombres** : de 0 à 9, de 10 à 20, les dizaines, jusqu'à 99 (25, 35, 54, avec les pièges 70 et 90), les centaines, puis les milliers.
+- **Deux façons de jouer chaque étape** :
+  - *Je lis* : l'enfant lit à voix haute, le micro (ou un adulte) vérifie.
+  - *J'écoute et je trouve* : l'appli dit une lettre, une syllabe ou un nombre, et l'enfant le touche sur l'alphabet (de A à Z ou rangé comme un clavier AZERTY), le choisit parmi quatre syllabes, ou tape le nombre sur un pavé de chiffres. Un clavier branché marche aussi. Pas besoin de micro.
 - **Plusieurs enfants** : chacun a son profil et sa progression.
 
 ## Utilisation
@@ -16,7 +20,7 @@ Ouvrir la page publiée par GitHub Pages.
 
 **Astuce micro** : la reconnaissance vocale des navigateurs comprend mal un son isolé très court. L'enfant dit d'abord la lettre seule (« bé »). Si le navigateur ne la comprend pas, l'appli lui propose « la lettre B » et garde ce réglage sur l'appareil (modifiable dans l'espace parents). Les syllabes se lisent deux fois (« mi… mi »). Si l'appli n'a pas compris, un lien « Adulte : valider à la main » apparaît.
 
-**Résultats et révision** : l'espace parents montre, étape par étape, les réponses justes et les erreurs pour chaque lettre, syllabe et phrase. Les éléments à retravailler sont en orange. Le bouton « Lancer la révision des erreurs » (aussi en tête de la carte des étapes) fait travailler seulement ces éléments, jusqu'à ce qu'ils soient réussis plus souvent que ratés.
+**Résultats et révision** : l'espace parents montre, étape par étape et pour chaque sens (je lis / j'écoute et je trouve), les réponses justes et les erreurs pour chaque lettre, syllabe, phrase et nombre, avec ce que le micro a entendu ou ce que l'enfant a choisi. Les éléments à retravailler sont en orange. Le bouton « Lancer la révision des erreurs » (aussi en tête de la carte des étapes) fait travailler seulement ces éléments, jusqu'à ce qu'ils soient réussis plus souvent que ratés.
 
 Pour l'écoute automatique :
 
